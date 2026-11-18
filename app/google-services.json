@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "338254444772",
+    "project_id": "deskreal",
+    "storage_bucket": "deskreal.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:338254444772:android:2c0b9a65ed272283a914f1",
+        "android_client_info": {
+          "package_name": "com.tabtab.deskreal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXrFU06WKe6AySdHIlOrN5Mbyy94FGOsU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

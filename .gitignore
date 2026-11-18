@@ -1,0 +1,31 @@
+# Android Studio 설정
+*.iml
+.idea/
+
+# Gradle 및 Kotlin 캐시
+.gradle/
+.kotlin/
+
+# 각 개발자 PC의 SDK 경로
+local.properties
+
+# 빌드 결과물
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# 운영체제 파일
+.DS_Store
+Thumbs.db
+
+# 앱 서명 키
+*.jks
+*.keystore
+keystore.properties
+key.properties
+
+# Firebase Admin 서비스 계정 키
+*firebase-adminsdk*.json
