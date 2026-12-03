@@ -1,7 +1,7 @@
 package com.tabtab.deskreal.challenge
 
-import android.os.SystemClock
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 const val MISSION_DURATION_MILLIS = 5 * 60 * 1000L
 
 enum class MissionStatus {
-    READY,      // 시작 전
+    READY,      // 진행 중인 미션 없음
     RUNNING,    // 진행 중
     COMPLETED,  // 시간 안에 완료
     TIMED_OUT   // 시간 초과
@@ -25,25 +25,83 @@ data class MissionUiState(
     val remainingMillis: Long = MISSION_DURATION_MILLIS
 )
 
-class MissionViewModel : ViewModel() {
+/**
+ * 미션 상태는 MissionStore(기기 저장)가 기준이고, 이 ViewModel은 그걸 읽어서 화면용으로 보여 준다.
+ * 그래서 알림이 온 시각부터 5분을 세고, 앱을 껐다 켜도 남은 시간이 이어진다.
+ */
+class MissionViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val context get() = getApplication<Application>()
 
     private val _uiState = MutableStateFlow(MissionUiState())
     val uiState: StateFlow<MissionUiState> = _uiState.asStateFlow()
 
     private var timerJob: Job? = null
 
+    init {
+        refresh()
+    }
+
+    /** 저장된 미션 상태를 다시 읽는다. 화면에 들어올 때와 앱으로 돌아올 때 호출. */
+    fun refresh() {
+        timerJob?.cancel()
+
+        val record = MissionStore.load(context)
+        if (record == null) {
+            _uiState.value = MissionUiState()
+            return
+        }
+
+        when (record.status) {
+            MissionStatus.RUNNING -> runTimer(record.deadline)
+
+            MissionStatus.COMPLETED -> _uiState.value = MissionUiState(
+                MissionStatus.COMPLETED,
+                (record.deadline - record.finishedAt).coerceAtLeast(0L)
+            )
+
+            MissionStatus.TIMED_OUT ->
+                _uiState.value = MissionUiState(MissionStatus.TIMED_OUT, 0L)
+
+            MissionStatus.READY -> _uiState.value = MissionUiState()
+        }
+    }
+
+    /** 알림 없이 직접 시작 (테스트용). 지금 시각부터 5분. */
     fun start() {
         if (_uiState.value.status == MissionStatus.RUNNING) return
+        MissionStore.start(context)
+        refresh()
+    }
 
-        // 종료 시각을 기준으로 남은 시간을 계산해서, 화면이 잠깐 멈춰도 시간이 밀리지 않게 함
-        val endAt = SystemClock.elapsedRealtime() + MISSION_DURATION_MILLIS
-        _uiState.value = MissionUiState(MissionStatus.RUNNING, MISSION_DURATION_MILLIS)
+    /** 시간 안에 미션을 끝냈을 때 호출 (나중에 지윤의 인증 사진 확정과 연결) */
+    fun complete() {
+        val record = MissionStore.load(context) ?: return
+        if (record.status != MissionStatus.RUNNING) {
+            refresh() // 누르는 순간 이미 시간 초과된 경우
+            return
+        }
+        MissionStore.finish(context, MissionStatus.COMPLETED, System.currentTimeMillis())
+        MissionNotifier.cancelMissionNotification(context)
+        refresh()
+    }
 
-        timerJob?.cancel()
+    /** 미션 기록을 지우고 처음 상태로 (테스트용) */
+    fun reset() {
+        MissionStore.clear(context)
+        refresh()
+    }
+
+    private fun runTimer(deadline: Long) {
+        _uiState.value = MissionUiState(
+            MissionStatus.RUNNING,
+            (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
+        )
         timerJob = viewModelScope.launch {
             while (true) {
-                val remaining = endAt - SystemClock.elapsedRealtime()
+                val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0L) {
+                    MissionStore.load(context) // 시간 초과로 저장
                     _uiState.value = MissionUiState(MissionStatus.TIMED_OUT, 0L)
                     break
                 }
@@ -51,17 +109,5 @@ class MissionViewModel : ViewModel() {
                 delay(200L)
             }
         }
-    }
-
-    /** 시간 안에 미션을 끝냈을 때 호출 (나중에 지윤의 인증 사진 확정과 연결) */
-    fun complete() {
-        if (_uiState.value.status != MissionStatus.RUNNING) return
-        timerJob?.cancel()
-        _uiState.value = _uiState.value.copy(status = MissionStatus.COMPLETED)
-    }
-
-    fun reset() {
-        timerJob?.cancel()
-        _uiState.value = MissionUiState()
     }
 }
