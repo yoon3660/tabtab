@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.tabtab.deskreal.challenge.ChallengeTestScreen
 import com.tabtab.deskreal.challenge.MissionNotifier
+import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
 import com.tabtab.deskreal.challenge.MissionViewModel
 import com.tabtab.deskreal.ui.theme.DeskRealTheme
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         MissionNotifier.createChannel(this)
+        MissionScheduler.ensureScheduled(this)
         handleIntent(intent)
 
         setContent {

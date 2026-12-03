@@ -5,18 +5,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,17 +77,33 @@ fun MissionScreen(
     }
 }
 
-/** 임시 테스트 화면: 테스트 알림 보내기 / 미션 화면 열기. 홈 화면이 생기면 삭제. */
+/** 임시 테스트 화면: 알림 테스트 / 무작위 알림 켜고 끄기 / 미션 화면 열기. 홈 화면이 생기면 삭제. */
 @Composable
 fun ChallengeTestScreen(
     onOpenMission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    var randomEnabled by remember { mutableStateOf(MissionScheduler.isEnabled(context)) }
+    var testMessage by remember { mutableStateOf<String?>(null) }
+
+    // 알림 권한을 받은 뒤 이어서 실행할 동작
+    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) MissionNotifier.showMissionNotification(context)
+        if (granted) afterPermission?.invoke()
+        afterPermission = null
+    }
+
+    fun withNotificationPermission(action: () -> Unit) {
+        if (MissionNotifier.hasPermission(context)) {
+            action()
+        } else {
+            afterPermission = action
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     Column(
@@ -91,15 +113,45 @@ fun ChallengeTestScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("무작위 시간 알림", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = randomEnabled,
+                onCheckedChange = { checked ->
+                    if (checked) {
+                        withNotificationPermission {
+                            MissionScheduler.enable(context)
+                            randomEnabled = true
+                        }
+                    } else {
+                        MissionScheduler.disable(context)
+                        randomEnabled = false
+                    }
+                }
+            )
+        }
+
+        Spacer(Modifier.height(32.dp))
+
         Button(onClick = {
-            if (MissionNotifier.hasPermission(context)) {
-                MissionNotifier.showMissionNotification(context)
-            } else {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }) { Text("테스트 알림 보내기") }
+            withNotificationPermission { MissionNotifier.showMissionNotification(context) }
+        }) { Text("테스트 알림 바로 보내기") }
 
         Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = {
+            withNotificationPermission {
+                MissionScheduler.scheduleTest(context, 60_000L)
+                testMessage = "1분 뒤 알림을 예약했어요. 앱을 닫고 기다려 보세요."
+            }
+        }) { Text("1분 뒤 알림 예약 (테스트)") }
+
+        testMessage?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Spacer(Modifier.height(32.dp))
         OutlinedButton(onClick = onOpenMission) { Text("미션 화면 열기") }
     }
 }
