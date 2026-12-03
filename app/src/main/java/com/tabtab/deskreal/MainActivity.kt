@@ -17,6 +17,7 @@ import com.tabtab.deskreal.challenge.ChallengeTestScreen
 import com.tabtab.deskreal.challenge.MissionNotifier
 import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
+import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionViewModel
 import com.tabtab.deskreal.ui.theme.DeskRealTheme
 
@@ -52,6 +53,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    // 앱으로 돌아올 때마다 저장된 미션 상태를 다시 읽는다
+    override fun onResume() {
+        super.onResume()
+        missionViewModel.refresh()
+        if (missionViewModel.uiState.value.status == MissionStatus.RUNNING) {
+            showMission = true
         }
     }
 

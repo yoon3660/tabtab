@@ -40,7 +40,11 @@ object MissionNotifier {
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
 
-    /** 미션 알림 보내기. 알림을 누르면 미션 화면이 열린다. */
+    /**
+     * 미션 알림을 보내고, 그 순간부터 5분 미션을 시작한다.
+     * 알림을 누르면 미션 화면이 열리고 남은 시간이 이어서 표시된다.
+     * 알림 권한이 없으면 알림도 미션도 시작하지 않는다.
+     */
     fun showMissionNotification(context: Context) {
         if (ContextCompat.checkSelfPermission(
                 context,
@@ -49,6 +53,9 @@ object MissionNotifier {
         ) {
             return
         }
+
+        val startedAt = System.currentTimeMillis()
+        MissionStore.start(context, startedAt)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -68,8 +75,20 @@ object MissionNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            // 알림에 남은 시간을 카운트다운으로 표시
+            .setWhen(startedAt + MISSION_DURATION_MILLIS)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            // 제한 시간이 지나면 알림이 자동으로 사라짐
+            .setTimeoutAfter(MISSION_DURATION_MILLIS)
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+    }
+
+    /** 미션을 완료했을 때 남아 있는 알림을 지운다. */
+    fun cancelMissionNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 }
