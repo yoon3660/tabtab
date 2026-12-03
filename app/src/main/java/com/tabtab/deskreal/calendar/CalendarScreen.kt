@@ -1,0 +1,298 @@
+package com.tabtab.deskreal.calendar
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** 캘린더 화면: 월 달력에 인증한 날을 표시하고, 날짜를 누르면 그날의 사진·점수를 보여 준다. */
+@Composable
+fun CalendarScreen(
+    viewModel: CalendarViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val state by viewModel.uiState.collectAsState()
+
+    BackHandler(onBack = onBack)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        MonthHeader(
+            month = state.month,
+            canGoNext = state.canGoNext,
+            onPrevious = viewModel::showPreviousMonth,
+            onNext = viewModel::showNextMonth
+        )
+        Spacer(Modifier.height(8.dp))
+        WeekdayRow()
+        MonthGrid(
+            month = state.month,
+            recordDates = state.records.keys,
+            selectedDate = state.selectedDate,
+            onSelect = viewModel::selectDate
+        )
+
+        Spacer(Modifier.height(12.dp))
+        MonthSummary(records = state.records.values, isLoading = state.isLoading)
+
+        Spacer(Modifier.height(16.dp))
+        DayDetail(date = state.selectedDate, record = state.selectedRecord)
+
+        Spacer(Modifier.height(8.dp))
+        TextButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) { Text("돌아가기") }
+    }
+}
+
+@Composable
+private fun MonthHeader(
+    month: YearMonth,
+    canGoNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = onPrevious) { Text("‹ 이전") }
+        Text(
+            text = "${month.year}년 ${month.monthValue}월",
+            style = MaterialTheme.typography.titleLarge
+        )
+        TextButton(onClick = onNext, enabled = canGoNext) { Text("다음 ›") }
+    }
+}
+
+@Composable
+private fun WeekdayRow() {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        listOf("일", "월", "화", "수", "목", "금", "토").forEach { label ->
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthGrid(
+    month: YearMonth,
+    recordDates: Set<LocalDate>,
+    selectedDate: LocalDate?,
+    onSelect: (LocalDate) -> Unit
+) {
+    val today = LocalDate.now()
+
+    // 1일 앞의 빈 칸 수 (일요일 시작): 일=0, 월=1, ... 토=6
+    val leadingBlanks = month.atDay(1).dayOfWeek.value % 7
+    val cells: List<LocalDate?> =
+        List<LocalDate?>(leadingBlanks) { null } +
+                (1..month.lengthOfMonth()).map { month.atDay(it) }
+
+    Column {
+        cells.chunked(7).forEach { week ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                week.forEach { date ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                    ) {
+                        if (date != null) {
+                            DayCell(
+                                date = date,
+                                hasRecord = date in recordDates,
+                                isSelected = date == selectedDate,
+                                isToday = date == today,
+                                isFuture = date.isAfter(today),
+                                onClick = { onSelect(date) }
+                            )
+                        }
+                    }
+                }
+                // 마지막 주의 남는 칸 채우기
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(
+    date: LocalDate,
+    hasRecord: Boolean,
+    isSelected: Boolean,
+    isToday: Boolean,
+    isFuture: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val textColor = when {
+        isSelected -> colors.onPrimary
+        isFuture -> colors.onSurface.copy(alpha = 0.38f)
+        else -> colors.onSurface
+    }
+    val dotColor = when {
+        !hasRecord -> Color.Transparent
+        isSelected -> colors.onPrimary
+        else -> colors.primary
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(if (isSelected) colors.primary else Color.Transparent)
+            .then(
+                if (isToday && !isSelected) {
+                    Modifier.border(1.dp, colors.primary, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(enabled = !isFuture, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = date.dayOfMonth.toString(),
+                color = textColor,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            // 인증한 날은 숫자 아래에 점으로 표시
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthSummary(records: Collection<CertificationRecord>, isLoading: Boolean) {
+    val text = when {
+        isLoading -> "불러오는 중..."
+        records.isEmpty() -> "이번 달 인증 기록이 없어요"
+        else -> {
+            val scores = records.mapNotNull { it.score }
+            val average = if (scores.isEmpty()) null else scores.average().toInt()
+            buildString {
+                append("인증 ${records.size}일")
+                if (average != null) append(" · 평균 ${average}점")
+            }
+        }
+    }
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
+    if (date == null) {
+        Text(
+            text = "날짜를 선택하면 인증 기록을 볼 수 있어요",
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        return
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = date.format(dayFormatter),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.height(12.dp))
+
+            if (record == null) {
+                Text("이 날은 인증 기록이 없어요", style = MaterialTheme.typography.bodyMedium)
+                return@Column
+            }
+
+            // TODO: 사진 업로드가 연결되면 record.photoUrl의 실제 사진 표시 (이미지 로딩 라이브러리 필요)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "인증 사진",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = "인증 시각  ${record.time.format(timeFormatter)}",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = record.score?.let { "정리 점수  ${it}점" } ?: "정리 점수  계산 전",
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+    }
+}
+
+private val dayFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREAN)

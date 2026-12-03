@@ -83,6 +83,7 @@ fun MissionScreen(
 @Composable
 fun ChallengeTestScreen(
     onOpenMission: () -> Unit,
+    onOpenCalendar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -155,6 +156,9 @@ fun ChallengeTestScreen(
 
         Spacer(Modifier.height(32.dp))
         OutlinedButton(onClick = onOpenMission) { Text("미션 화면 열기") }
+
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onOpenCalendar) { Text("캘린더 열기") }
     }
 }
 

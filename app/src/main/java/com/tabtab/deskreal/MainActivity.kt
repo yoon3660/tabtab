@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.tabtab.deskreal.calendar.CalendarScreen
+import com.tabtab.deskreal.calendar.CalendarViewModel
 import com.tabtab.deskreal.challenge.ChallengeTestScreen
 import com.tabtab.deskreal.challenge.MissionNotifier
 import com.tabtab.deskreal.challenge.MissionScheduler
@@ -24,6 +26,8 @@ import com.tabtab.deskreal.ui.theme.DeskRealTheme
 class MainActivity : ComponentActivity() {
 
     private val missionViewModel: MissionViewModel by viewModels()
+    private val calendarViewModel: CalendarViewModel by viewModels()
+    private var showCalendar by mutableStateOf(false)
 
     // 임시 화면 전환. 팀에서 화면 이동 방식(Navigation)을 정하면 교체.
     private var showMission by mutableStateOf(false)
@@ -39,15 +43,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             DeskRealTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    if (showMission) {
-                        MissionScreen(
+                    when {
+                        showMission -> MissionScreen(
                             viewModel = missionViewModel,
                             onBack = { showMission = false },
                             modifier = Modifier.padding(innerPadding)
                         )
-                    } else {
-                        ChallengeTestScreen(
+
+                        showCalendar -> CalendarScreen(
+                            viewModel = calendarViewModel,
+                            onBack = { showCalendar = false },
+                            modifier = Modifier.padding(innerPadding)
+                        )
+
+                        else -> ChallengeTestScreen(
                             onOpenMission = { showMission = true },
+                            onOpenCalendar = { showCalendar = true },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
