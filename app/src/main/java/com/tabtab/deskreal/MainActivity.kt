@@ -21,6 +21,7 @@ import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
 import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionViewModel
+import com.tabtab.deskreal.score.ScoreTestScreen
 import com.tabtab.deskreal.ui.theme.DeskRealTheme
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     // 임시 화면 전환. 팀에서 화면 이동 방식(Navigation)을 정하면 교체.
     private var showMission by mutableStateOf(false)
+    private var showScoreTest by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,9 +58,15 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
 
+                        showScoreTest -> ScoreTestScreen(
+                            onBack = { showScoreTest = false },
+                            modifier = Modifier.padding(innerPadding)
+                        )
+
                         else -> ChallengeTestScreen(
                             onOpenMission = { showMission = true },
                             onOpenCalendar = { showCalendar = true },
+                            onOpenScoreTest = { showScoreTest = true },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
