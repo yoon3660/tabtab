@@ -1,5 +1,6 @@
 package com.tabtab.deskreal.auth
 
+import android.util.Log
 import android.util.Patterns
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseNetworkException
@@ -115,9 +116,14 @@ class FirebaseAuthRepository(
         }
     }
 
-    /** Firebase 예외를 화면용 문구로 바꾼다. 취소는 그대로 둔다. */
-    private fun Exception.toAuthException(fallback: String): Exception = when (this) {
-        is AuthException, is CancellationException -> this
+    /** Firebase 예외를 화면용 문구로 바꾼다. 취소는 그대로 둔다. 원래 예외는 로그로 남긴다. */
+    private fun Exception.toAuthException(fallback: String): Exception {
+        if (this is AuthException || this is CancellationException) return this
+        Log.w(TAG, "인증 처리 실패", this)
+        return toMessage(fallback)
+    }
+
+    private fun Exception.toMessage(fallback: String): AuthException = when (this) {
         is FirebaseAuthUserCollisionException -> AuthException(MSG_EMAIL_IN_USE)
         is FirebaseAuthWeakPasswordException -> AuthException(MSG_SHORT_PASSWORD)
         // 로그인에서는 이메일·비밀번호가 틀린 경우, 가입에서는 이메일 형식이 틀린 경우
@@ -130,6 +136,7 @@ class FirebaseAuthRepository(
     }
 
     private companion object {
+        const val TAG = "AuthRepository"
         const val USERS = "users"
 
         const val MSG_INVALID_EMAIL = "이메일 형식이 올바르지 않습니다."
