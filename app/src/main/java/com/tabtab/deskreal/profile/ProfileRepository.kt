@@ -16,6 +16,9 @@ data class UserProfile(
 interface ProfileRepository {
     /** 사용자 프로필. 문서가 없으면 null */
     suspend fun getProfile(uid: String): UserProfile?
+
+    /** 닉네임 변경. nicknameLower도 같이 바꾼다. 중복 확인은 호출하는 쪽에서 한다. */
+    suspend fun updateNickname(uid: String, nickname: String)
 }
 
 class FirestoreProfileRepository(
@@ -33,5 +36,16 @@ class FirestoreProfileRepository(
             referencePhotoUrl = doc.getString("referencePhotoUrl"),
             createdAt = doc.getLong("createdAt") ?: 0L
         )
+    }
+
+    override suspend fun updateNickname(uid: String, nickname: String) {
+        db.collection("users").document(uid)
+            .update(
+                mapOf(
+                    "nickname" to nickname,
+                    "nicknameLower" to nickname.lowercase()
+                )
+            )
+            .await()
     }
 }

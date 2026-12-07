@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -54,7 +58,17 @@ fun ProfileScreen(
             state.isLoading -> CircularProgressIndicator()
 
             profile != null -> {
-                InfoRow("닉네임", profile.nickname)
+                if (state.isEditingNickname) {
+                    NicknameEditor(
+                        initial = profile.nickname,
+                        isSaving = state.isSaving,
+                        error = state.nicknameError,
+                        onSave = viewModel::saveNickname,
+                        onCancel = viewModel::cancelEditNickname
+                    )
+                } else {
+                    InfoRow("닉네임", profile.nickname, onEdit = viewModel::startEditNickname)
+                }
                 InfoRow("이메일", profile.email)
                 InfoRow("가입일", formatDate(profile.createdAt))
                 InfoRow("기준 사진", if (profile.referencePhotoUrl == null) "등록 안 됨" else "등록됨")
@@ -75,15 +89,60 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
+private fun InfoRow(label: String, value: String, onEdit: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, style = MaterialTheme.typography.bodyLarge)
+            if (onEdit != null) {
+                TextButton(onClick = onEdit) { Text("수정") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NicknameEditor(
+    initial: String,
+    isSaving: Boolean,
+    error: String?,
+    onSave: (String) -> Unit,
+    onCancel: () -> Unit
+) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("닉네임") },
+            singleLine = true,
+            enabled = !isSaving,
+            isError = error != null,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (error != null) {
+            Text(
+                error,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onCancel, enabled = !isSaving) { Text("취소") }
+            TextButton(onClick = { onSave(text) }, enabled = !isSaving) {
+                Text(if (isSaving) "저장 중..." else "저장")
+            }
+        }
     }
 }
 
