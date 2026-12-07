@@ -1,0 +1,149 @@
+package com.tabtab.deskreal.auth
+
+import android.util.Log
+import android.util.Patterns
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+/** 로그인·회원가입 실패. message는 화면에 그대로 보여 줄 문구. */
+class AuthException(message: String) : Exception(message)
+
+/** 로그인·회원가입 처리. 실패하면 AuthException을 던진다. */
+interface AuthRepository {
+    /** 로그인한 사용자의 uid. 로그인 안 했으면 null */
+    val currentUid: String?
+
+    /** 계정을 만들고 users/{uid} 문서를 저장한다. 성공하면 로그인된 상태가 되고 uid를 돌려준다. */
+    suspend fun signUp(email: String, password: String, nickname: String): String
+
+    /** 같은 닉네임(대소문자 무시)을 쓰는 사용자가 있는지. 로그인한 상태에서 호출해야 한다. */
+    suspend fun isNicknameTaken(nickname: String): Boolean
+
+    /** 성공하면 uid를 돌려준다. */
+    suspend fun login(email: String, password: String): String
+
+    fun logout()
+}
+
+class FirebaseAuthRepository(
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+) : AuthRepository {
+
+    override val currentUid: String?
+        get() = auth.currentUser?.uid
+
+    /**
+     * 닉네임 중복 확인은 users 문서를 읽어야 해서 로그인한 상태에서만 가능하다.
+     * 그래서 계정을 먼저 만들고 확인한 뒤, 중복이거나 저장에 실패하면 만든 계정을 지운다.
+     */
+    override suspend fun signUp(email: String, password: String, nickname: String): String {
+        val trimmedEmail = email.trim()
+        val trimmedNickname = nickname.trim()
+        checkEmail(trimmedEmail)
+        if (password.length < 6) throw AuthException(MSG_SHORT_PASSWORD)
+        if (trimmedNickname.isEmpty()) throw AuthException(MSG_EMPTY_NICKNAME)
+
+        val user = try {
+            auth.createUserWithEmailAndPassword(trimmedEmail, password).await().user
+        } catch (e: Exception) {
+            throw e.toAuthException(MSG_SIGN_UP_FAILED)
+        } ?: throw AuthException(MSG_SIGN_UP_FAILED)
+
+        try {
+            if (isNicknameTaken(trimmedNickname)) throw AuthException(MSG_NICKNAME_TAKEN)
+
+            val data = hashMapOf(
+                "email" to trimmedEmail,
+                "nickname" to trimmedNickname,
+                "nicknameLower" to trimmedNickname.lowercase(),
+                "profileImageUrl" to null,
+                "referencePhotoUrl" to null,
+                "createdAt" to System.currentTimeMillis()
+            )
+            db.collection(USERS).document(user.uid).set(data).await()
+        } catch (e: Exception) {
+            // 반쯤 만들어진 계정이 남지 않게 지운다
+            withContext(NonCancellable) { runCatching { user.delete().await() } }
+            auth.signOut()
+            throw e.toAuthException(MSG_SIGN_UP_FAILED)
+        }
+        return user.uid
+    }
+
+    override suspend fun isNicknameTaken(nickname: String): Boolean =
+        db.collection(USERS)
+            .whereEqualTo("nicknameLower", nickname.trim().lowercase())
+            .limit(1)
+            .get()
+            .await()
+            .isEmpty
+            .not()
+
+    override suspend fun login(email: String, password: String): String {
+        val trimmedEmail = email.trim()
+        if (trimmedEmail.isEmpty() || password.isEmpty()) throw AuthException(MSG_EMPTY_LOGIN)
+        checkEmail(trimmedEmail)
+
+        val user = try {
+            auth.signInWithEmailAndPassword(trimmedEmail, password).await().user
+        } catch (e: Exception) {
+            throw e.toAuthException(MSG_LOGIN_FAILED)
+        } ?: throw AuthException(MSG_LOGIN_FAILED)
+        return user.uid
+    }
+
+    override fun logout() {
+        auth.signOut()
+    }
+
+    private fun checkEmail(email: String) {
+        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            throw AuthException(MSG_INVALID_EMAIL)
+        }
+    }
+
+    /** Firebase 예외를 화면용 문구로 바꾼다. 취소는 그대로 둔다. 원래 예외는 로그로 남긴다. */
+    private fun Exception.toAuthException(fallback: String): Exception {
+        if (this is AuthException || this is CancellationException) return this
+        Log.w(TAG, "인증 처리 실패", this)
+        return toMessage(fallback)
+    }
+
+    private fun Exception.toMessage(fallback: String): AuthException = when (this) {
+        is FirebaseAuthUserCollisionException -> AuthException(MSG_EMAIL_IN_USE)
+        is FirebaseAuthWeakPasswordException -> AuthException(MSG_SHORT_PASSWORD)
+        // 로그인에서는 이메일·비밀번호가 틀린 경우, 가입에서는 이메일 형식이 틀린 경우
+        is FirebaseAuthInvalidCredentialsException ->
+            AuthException(if (fallback == MSG_LOGIN_FAILED) MSG_LOGIN_FAILED else MSG_INVALID_EMAIL)
+        is FirebaseAuthInvalidUserException -> AuthException(MSG_LOGIN_FAILED)
+        is FirebaseNetworkException -> AuthException(MSG_NETWORK)
+        is FirebaseTooManyRequestsException -> AuthException(MSG_TOO_MANY)
+        else -> AuthException(fallback)
+    }
+
+    private companion object {
+        const val TAG = "AuthRepository"
+        const val USERS = "users"
+
+        const val MSG_INVALID_EMAIL = "이메일 형식이 올바르지 않습니다."
+        const val MSG_SHORT_PASSWORD = "비밀번호는 6자 이상이어야 합니다."
+        const val MSG_EMAIL_IN_USE = "이미 가입된 이메일입니다."
+        const val MSG_EMPTY_NICKNAME = "닉네임을 입력해 주세요."
+        const val MSG_NICKNAME_TAKEN = "이미 사용 중인 닉네임입니다."
+        const val MSG_EMPTY_LOGIN = "이메일과 비밀번호를 입력해 주세요."
+        const val MSG_LOGIN_FAILED = "이메일 또는 비밀번호가 맞지 않습니다."
+        const val MSG_NETWORK = "인터넷 연결을 확인해 주세요."
+        const val MSG_TOO_MANY = "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."
+        const val MSG_SIGN_UP_FAILED = "회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요."
+    }
+}
