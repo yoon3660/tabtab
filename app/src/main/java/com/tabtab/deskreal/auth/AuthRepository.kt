@@ -11,6 +11,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,7 +33,10 @@ interface AuthRepository {
     /** 같은 닉네임(대소문자 무시)이 이미 예약돼 있는지. 로그인한 상태에서 호출해야 한다. */
     suspend fun isNicknameTaken(nickname: String): Boolean
 
-    /** users/{uid} 문서가 있는지. 가입 도중 앱이 꺼지면 계정만 있고 문서가 없을 수 있다. */
+    /**
+     * users/{uid} 문서가 있는지 서버에 확인한다. 가입 도중 앱이 꺼지면 계정만 있고 문서가 없을 수 있다.
+     * 오프라인이면 예외를 던진다 (캐시의 "없음"은 오래된 값일 수 있어서 믿지 않음).
+     */
     suspend fun hasProfile(uid: String): Boolean
 
     /** 로그인한 계정에 프로필이 없을 때 닉네임을 받아서 가입을 마무리한다. uid를 돌려준다. */
@@ -85,7 +89,7 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun hasProfile(uid: String): Boolean =
-        db.collection(USERS).document(uid).get().await().exists()
+        db.collection(USERS).document(uid).get(Source.SERVER).await().exists()
 
     override suspend fun completeProfile(nickname: String): String {
         val user = auth.currentUser ?: throw AuthException(MSG_SAVE_FAILED)
