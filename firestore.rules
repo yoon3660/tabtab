@@ -1,0 +1,139 @@
+rules_version = '2';
+
+// DB 구조는 docs/DB_SCHEMA.md 참고
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function requestDoc(fromUid, toUid) {
+      return /databases/$(database)/documents/friendRequests/$(fromUid + '_' + toUid);
+    }
+
+    function friendDoc(ownerUid, friendUid) {
+      return /databases/$(database)/documents/users/$(ownerUid)/friends/$(friendUid);
+    }
+
+    // ownerUid의 친구 목록에 내가 있는지
+    function isFriendOf(ownerUid) {
+      return signedIn() && exists(friendDoc(ownerUid, request.auth.uid));
+    }
+
+    // fromUid가 보낸 요청이 대기 중이었다가 이번 쓰기(batch)에서 수락으로 바뀌는지
+    function acceptingRequest(fromUid, toUid) {
+      return exists(requestDoc(fromUid, toUid))
+        && get(requestDoc(fromUid, toUid)).data.status == 'pending'
+        && getAfter(requestDoc(fromUid, toUid)).data.status == 'accepted';
+    }
+
+    function myNickname() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      // 닉네임 검색 때문에 로그인한 사용자는 읽을 수 있음
+      allow read: if signedIn();
+
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(
+             ['email', 'nickname', 'nicknameLower', 'profileImageUrl', 'referencePhotoUrl', 'createdAt'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() > 0
+        && request.resource.data.nicknameLower == request.resource.data.nickname.lower()
+        && request.resource.data.createdAt is int;
+
+      // email, createdAt은 못 바꿈
+      allow update: if isMe(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['nickname', 'nicknameLower', 'profileImageUrl', 'referencePhotoUrl'])
+        && request.resource.data.nickname.size() > 0
+        && request.resource.data.nicknameLower == request.resource.data.nickname.lower();
+
+      allow delete: if false;
+
+      // ---------- users/{uid}/friends ----------
+      match /friends/{friendUid} {
+        allow read: if isMe(uid);
+
+        // 친구 요청 수락 batch에서만 생성됨
+        // - 내 목록에 상대 추가: 상대가 나에게 보낸 요청을 수락할 때
+        // - 상대 목록에 나 추가: 같은 요청을 수락할 때 (남의 문서를 쓰는 유일한 경우)
+        allow create: if request.resource.data.keys().hasOnly(['friendUid', 'nickname', 'since'])
+          && request.resource.data.friendUid == friendUid
+          && request.resource.data.since is int
+          && (
+            (isMe(uid) && acceptingRequest(friendUid, uid))
+            || (isMe(friendUid) && acceptingRequest(uid, friendUid)
+                && request.resource.data.nickname == myNickname())
+          );
+
+        allow update: if false;
+
+        // 친구 삭제는 양쪽 다 가능 (내 목록, 상대 목록에서 나)
+        allow delete: if isMe(uid) || isMe(friendUid);
+      }
+    }
+
+    // ---------- friendRequests/{fromUid_toUid} ----------
+    match /friendRequests/{requestId} {
+      // 문서 하나 읽기: 문서 ID에 내 uid가 들어 있으면 (없는 문서 확인할 때도 필요)
+      allow get: if signedIn() && request.auth.uid in requestId.split('_');
+
+      // 목록 조회: toUid == 나 또는 fromUid == 나 조건으로만
+      allow list: if signedIn()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+      // 요청 보내기 (거절·삭제 후 다시 보내면 같은 문서를 덮어씀)
+      allow create, update: if isMe(request.resource.data.fromUid)
+        && requestId == request.resource.data.fromUid + '_' + request.resource.data.toUid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromNickname', 'status', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fromNickname == myNickname()
+        && request.resource.data.createdAt is int;
+
+      // 받은 사람이 수락/거절 (status만 변경)
+      allow update: if signedIn()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['accepted', 'rejected']
+        // 수락이면 같은 batch에서 내 친구 목록에 상대가 추가돼야 함
+        && (request.resource.data.status == 'rejected'
+            || existsAfter(friendDoc(request.auth.uid, resource.data.fromUid)));
+
+      allow delete: if false;
+    }
+
+    // ---------- records ----------
+    match /records/{recordId} {
+      // 본인 + 친구 (친구 피드)
+      allow read: if signedIn()
+        && (resource.data.userId == request.auth.uid || isFriendOf(resource.data.userId));
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+             ['userId', 'takenAtMillis', 'photoUrl', 'beforePhotoUrl', 'score', 'missionStartedAt'])
+        && request.resource.data.takenAtMillis is int
+        && request.resource.data.missionStartedAt is int;
+
+      // 사진 주소나 점수를 나중에 채우는 경우. userId는 못 바꿈
+      allow update: if isMe(resource.data.userId)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.keys().hasOnly(
+             ['userId', 'takenAtMillis', 'photoUrl', 'beforePhotoUrl', 'score', 'missionStartedAt']);
+
+      allow delete: if isMe(resource.data.userId);
+    }
+
+    // 위에 없는 경로는 전부 막음
+  }
+}
