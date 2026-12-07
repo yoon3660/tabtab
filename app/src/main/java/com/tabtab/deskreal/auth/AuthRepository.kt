@@ -2,7 +2,6 @@ package com.tabtab.deskreal.auth
 
 import android.util.Log
 import android.util.Patterns
-import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
@@ -13,10 +12,7 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** 로그인·회원가입 실패. message는 화면에 그대로 보여 줄 문구. */
 class AuthException(message: String) : Exception(message)
@@ -149,17 +145,5 @@ class FirebaseAuthRepository(
         const val MSG_NETWORK = "인터넷 연결을 확인해 주세요."
         const val MSG_TOO_MANY = "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."
         const val MSG_SIGN_UP_FAILED = "회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요."
-    }
-}
-
-/** Firebase Task를 코루틴에서 기다린다. */
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnCompleteListener { task ->
-        val error = task.exception
-        when {
-            error != null -> cont.resumeWithException(error)
-            task.isCanceled -> cont.cancel()
-            else -> cont.resume(task.result)
-        }
     }
 }
