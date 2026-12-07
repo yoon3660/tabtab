@@ -1,6 +1,9 @@
 package com.tabtab.deskreal.profile
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +42,9 @@ fun ProfileScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> uri?.let(viewModel::saveReferencePhoto) }
 
     // 들어올 때마다 새로 읽는다 (다른 계정으로 다시 로그인한 경우 등)
     LaunchedEffect(Unit) { viewModel.load() }
@@ -72,6 +79,28 @@ fun ProfileScreen(
                 InfoRow("이메일", profile.email)
                 InfoRow("가입일", formatDate(profile.createdAt))
                 InfoRow("기준 사진", if (profile.referencePhotoUrl == null) "등록 안 됨" else "등록됨")
+
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    enabled = !state.isUploadingPhoto,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        when {
+                            state.isUploadingPhoto -> "올리는 중..."
+                            profile.referencePhotoUrl == null -> "기준 사진 등록 (갤러리)"
+                            else -> "기준 사진 변경 (갤러리)"
+                        }
+                    )
+                }
+                state.photoError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
             }
 
             else -> Text(
