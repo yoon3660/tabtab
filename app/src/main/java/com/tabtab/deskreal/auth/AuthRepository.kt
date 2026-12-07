@@ -32,6 +32,12 @@ interface AuthRepository {
     /** 같은 닉네임(대소문자 무시)이 이미 예약돼 있는지. 로그인한 상태에서 호출해야 한다. */
     suspend fun isNicknameTaken(nickname: String): Boolean
 
+    /** users/{uid} 문서가 있는지. 가입 도중 앱이 꺼지면 계정만 있고 문서가 없을 수 있다. */
+    suspend fun hasProfile(uid: String): Boolean
+
+    /** 로그인한 계정에 프로필이 없을 때 닉네임을 받아서 가입을 마무리한다. uid를 돌려준다. */
+    suspend fun completeProfile(nickname: String): String
+
     /** 성공하면 uid를 돌려준다. */
     suspend fun login(email: String, password: String): String
 
@@ -75,6 +81,24 @@ class FirebaseAuthRepository(
             auth.signOut()
             throw e.toAuthException(MSG_SIGN_UP_FAILED)
         }
+        return user.uid
+    }
+
+    override suspend fun hasProfile(uid: String): Boolean =
+        db.collection(USERS).document(uid).get().await().exists()
+
+    override suspend fun completeProfile(nickname: String): String {
+        val user = auth.currentUser ?: throw AuthException(MSG_SAVE_FAILED)
+        val trimmedNickname = nickname.trim()
+        if (trimmedNickname.isEmpty()) throw AuthException(MSG_EMPTY_NICKNAME)
+        if (!NicknameRule.isValid(trimmedNickname)) throw AuthException(NicknameRule.MESSAGE)
+
+        val saved = try {
+            createProfile(user.uid, user.email.orEmpty(), trimmedNickname)
+        } catch (e: Exception) {
+            throw e.toAuthException(MSG_SAVE_FAILED)
+        }
+        if (!saved) throw AuthException(MSG_NICKNAME_TAKEN)
         return user.uid
     }
 
@@ -168,6 +192,7 @@ class FirebaseAuthRepository(
         const val MSG_NETWORK = "인터넷 연결을 확인해 주세요."
         const val MSG_TOO_MANY = "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."
         const val MSG_SIGN_UP_FAILED = "회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요."
+        const val MSG_SAVE_FAILED = "프로필을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
     }
 }
 
