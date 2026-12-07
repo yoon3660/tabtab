@@ -29,7 +29,7 @@ interface AuthRepository {
     /** 계정을 만들고 users/{uid} 문서를 저장한다. 성공하면 로그인된 상태가 되고 uid를 돌려준다. */
     suspend fun signUp(email: String, password: String, nickname: String): String
 
-    /** 같은 닉네임(대소문자 무시)을 쓰는 사용자가 있는지. 로그인한 상태에서 호출해야 한다. */
+    /** 같은 닉네임(대소문자 무시)이 이미 예약돼 있는지. 로그인한 상태에서 호출해야 한다. */
     suspend fun isNicknameTaken(nickname: String): Boolean
 
     /** 성공하면 uid를 돌려준다. */
@@ -47,8 +47,9 @@ class FirebaseAuthRepository(
         get() = auth.currentUser?.uid
 
     /**
-     * 닉네임 중복 확인은 users 문서를 읽어야 해서 로그인한 상태에서만 가능하다.
-     * 그래서 계정을 먼저 만들고 확인한 뒤, 중복이거나 저장에 실패하면 만든 계정을 지운다.
+     * 닉네임 확인은 로그인한 상태에서만 가능해서 계정을 먼저 만든다.
+     * 그다음 트랜잭션으로 닉네임 예약(nicknames)과 프로필 저장(users)을 한 번에 하고,
+     * 닉네임이 이미 있거나 저장에 실패하면 만든 계정을 지운다.
      */
     override suspend fun signUp(email: String, password: String, nickname: String): String {
         val trimmedEmail = email.trim()
@@ -56,6 +57,7 @@ class FirebaseAuthRepository(
         checkEmail(trimmedEmail)
         if (password.length < 6) throw AuthException(MSG_SHORT_PASSWORD)
         if (trimmedNickname.isEmpty()) throw AuthException(MSG_EMPTY_NICKNAME)
+        if (!NicknameRule.isValid(trimmedNickname)) throw AuthException(NicknameRule.MESSAGE)
 
         val user = try {
             auth.createUserWithEmailAndPassword(trimmedEmail, password).await().user
@@ -64,17 +66,9 @@ class FirebaseAuthRepository(
         } ?: throw AuthException(MSG_SIGN_UP_FAILED)
 
         try {
-            if (isNicknameTaken(trimmedNickname)) throw AuthException(MSG_NICKNAME_TAKEN)
-
-            val data = hashMapOf(
-                "email" to trimmedEmail,
-                "nickname" to trimmedNickname,
-                "nicknameLower" to trimmedNickname.lowercase(),
-                "profileImageUrl" to null,
-                "referencePhotoUrl" to null,
-                "createdAt" to System.currentTimeMillis()
-            )
-            db.collection(USERS).document(user.uid).set(data).await()
+            if (!createProfile(user.uid, trimmedEmail, trimmedNickname)) {
+                throw AuthException(MSG_NICKNAME_TAKEN)
+            }
         } catch (e: Exception) {
             // 반쯤 만들어진 계정이 남지 않게 지운다
             withContext(NonCancellable) { runCatching { user.delete().await() } }
@@ -84,14 +78,38 @@ class FirebaseAuthRepository(
         return user.uid
     }
 
-    override suspend fun isNicknameTaken(nickname: String): Boolean =
-        db.collection(USERS)
-            .whereEqualTo("nicknameLower", nickname.trim().lowercase())
-            .limit(1)
-            .get()
-            .await()
-            .isEmpty
-            .not()
+    /**
+     * 닉네임 예약과 프로필 저장을 한 트랜잭션으로 처리한다.
+     * 동시에 같은 닉네임으로 가입해도 한 명만 성공한다. 닉네임이 이미 있으면 false.
+     */
+    private suspend fun createProfile(uid: String, email: String, nickname: String): Boolean {
+        val lower = nickname.lowercase()
+        val nicknameRef = db.collection(NICKNAMES).document(lower)
+        val userRef = db.collection(USERS).document(uid)
+        return db.runTransaction { tx ->
+            if (tx.get(nicknameRef).exists()) return@runTransaction false
+            tx.set(nicknameRef, hashMapOf("uid" to uid))
+            tx.set(
+                userRef,
+                hashMapOf(
+                    "email" to email,
+                    "nickname" to nickname,
+                    "nicknameLower" to lower,
+                    "profileImageUrl" to null,
+                    "referencePhotoUrl" to null,
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+            true
+        }.await()
+    }
+
+    override suspend fun isNicknameTaken(nickname: String): Boolean {
+        val trimmed = nickname.trim()
+        // 규칙에 안 맞는 닉네임은 예약될 수 없으니 확인할 필요 없음 (문서 ID로도 못 씀)
+        if (!NicknameRule.isValid(trimmed)) return false
+        return db.collection(NICKNAMES).document(trimmed.lowercase()).get().await().exists()
+    }
 
     override suspend fun login(email: String, password: String): String {
         val trimmedEmail = email.trim()
@@ -138,6 +156,7 @@ class FirebaseAuthRepository(
     private companion object {
         const val TAG = "AuthRepository"
         const val USERS = "users"
+        const val NICKNAMES = "nicknames"
 
         const val MSG_INVALID_EMAIL = "이메일 형식이 올바르지 않습니다."
         const val MSG_SHORT_PASSWORD = "비밀번호는 6자 이상이어야 합니다."
