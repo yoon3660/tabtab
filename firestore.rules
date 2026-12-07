@@ -32,6 +32,15 @@ service cloud.firestore {
         && getAfter(requestDoc(fromUid, toUid)).data.status == 'accepted';
     }
 
+    function nicknameDoc(nicknameLower) {
+      return /databases/$(database)/documents/nicknames/$(nicknameLower);
+    }
+
+    // 닉네임 규칙 (앱의 NicknameRule과 같음)
+    function validNickname(nickname) {
+      return nickname is string && nickname.matches('^[가-힣a-zA-Z0-9_]{2,12}$');
+    }
+
     function myNickname() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname;
     }
@@ -44,17 +53,22 @@ service cloud.firestore {
       allow create: if isMe(uid)
         && request.resource.data.keys().hasOnly(
              ['email', 'nickname', 'nicknameLower', 'profileImageUrl', 'referencePhotoUrl', 'createdAt'])
-        && request.resource.data.nickname is string
-        && request.resource.data.nickname.size() > 0
+        && validNickname(request.resource.data.nickname)
         && request.resource.data.nicknameLower == request.resource.data.nickname.lower()
+        // 같은 트랜잭션에서 닉네임을 예약해야 함 (중복 방지)
+        && getAfter(nicknameDoc(request.resource.data.nicknameLower)).data.uid == request.auth.uid
         && request.resource.data.createdAt is int;
 
       // email, createdAt은 못 바꿈
       allow update: if isMe(uid)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['nickname', 'nicknameLower', 'profileImageUrl', 'referencePhotoUrl'])
-        && request.resource.data.nickname.size() > 0
-        && request.resource.data.nicknameLower == request.resource.data.nickname.lower();
+        && validNickname(request.resource.data.nickname)
+        && request.resource.data.nicknameLower == request.resource.data.nickname.lower()
+        // 닉네임이 바뀌면 새 닉네임 예약 + 이전 예약 해제를 같은 트랜잭션에서
+        && (request.resource.data.nicknameLower == resource.data.nicknameLower
+            || (getAfter(nicknameDoc(request.resource.data.nicknameLower)).data.uid == request.auth.uid
+                && !existsAfter(nicknameDoc(resource.data.nicknameLower))));
 
       allow delete: if false;
 
@@ -79,6 +93,27 @@ service cloud.firestore {
         // 친구 삭제는 양쪽 다 가능 (내 목록, 상대 목록에서 나)
         allow delete: if isMe(uid) || isMe(friendUid);
       }
+    }
+
+    // ---------- nicknames/{nicknameLower} ----------
+    // 닉네임 예약. 문서가 있으면 그 닉네임은 사용 중
+    match /nicknames/{name} {
+      // 중복 확인 (없는 문서 확인도 포함)
+      allow get: if signedIn();
+      allow list: if false;
+
+      // 내 프로필 닉네임이 이 이름이 되는 경우만 예약 가능
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nicknameLower == name;
+
+      // 내 예약만, 내 닉네임이 다른 걸로 바뀌는 경우만 해제 가능
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nicknameLower != name;
+
+      allow update: if false;
     }
 
     // ---------- friendRequests/{fromUid_toUid} ----------
