@@ -56,7 +56,7 @@ import kotlinx.coroutines.CancellationException
 @Composable
 fun CameraScreen(
     onBack: () -> Unit,
-    onPhotoConfirmed: (Uri) -> Unit,
+    onPhotoConfirmed: (Uri, Long) -> Unit,
     isUploading: Boolean,
     uploadError: String?,
     modifier: Modifier = Modifier
@@ -66,6 +66,10 @@ fun CameraScreen(
 
     var photoPath by rememberSaveable {
         mutableStateOf<String?>(null)
+    }
+
+    var photoTakenAtMillis by rememberSaveable {
+        mutableStateOf(0L)
     }
 
     var previewBitmap by remember(photoPath) {
@@ -183,6 +187,7 @@ fun CameraScreen(
                         onClick = {
                             File(capturedPath).delete()
                             photoPath = null
+                            photoTakenAtMillis = 0L
                         },
                         enabled = !isUploading,
                         modifier = Modifier.weight(1f)
@@ -193,21 +198,23 @@ fun CameraScreen(
                     Button(
                         onClick = {
                             onPhotoConfirmed(
-                                Uri.fromFile(File(capturedPath))
+                                Uri.fromFile(File(capturedPath)),
+                                photoTakenAtMillis
                             )
                         },
                         enabled = previewBitmap != null && !isUploading,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (isUploading) "업로드 중…" else "사진 업로드")
+                        Text(if (isUploading) "인증 저장 중…" else "인증 제출")
                     }
                 }
             }
 
             hasPermission -> {
                 CameraCapture(
-                    onPhotoCaptured = { file ->
+                    onPhotoCaptured = { file, takenAtMillis ->
                         photoPath = file.absolutePath
+                        photoTakenAtMillis = takenAtMillis
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -257,7 +264,7 @@ fun CameraScreen(
 
 @Composable
 private fun CameraCapture(
-    onPhotoCaptured: (File) -> Unit,
+    onPhotoCaptured: (File, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -351,6 +358,7 @@ private fun CameraCapture(
 
         Button(
             onClick = {
+                val takenAtMillis = System.currentTimeMillis()
                 isCapturing = true
                 errorMessage = null
 
@@ -377,7 +385,7 @@ private fun CameraCapture(
                             ) {
                                 if (active.get()) {
                                     isCapturing = false
-                                    onPhotoCaptured(file)
+                                    onPhotoCaptured(file, takenAtMillis)
                                 } else {
                                     file.delete()
                                 }

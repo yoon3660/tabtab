@@ -64,17 +64,24 @@ class MainActivity : ComponentActivity() {
                     val authState by authViewModel.uiState.collectAsState()
                     val uploadState by cameraUploadViewModel.uiState.collectAsState()
 
-                    LaunchedEffect(uploadState.uploadedPhoto) {
-                        if (uploadState.uploadedPhoto != null) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "사진 업로드 완료",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                    LaunchedEffect(uploadState.savedCertification) {
+                        val saved = uploadState.savedCertification
+                            ?: return@LaunchedEffect
 
-                            showCamera = false
-                            cameraUploadViewModel.reset()
-                        }
+                        missionViewModel.complete(
+                            missionStartedAt = saved.missionStartedAt,
+                            submittedAtMillis = saved.submittedAtMillis
+                        )
+
+                        showCamera = false
+                        showMission = true
+                        cameraUploadViewModel.reset()
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "인증 기록 저장 완료",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                     when {
                         // 로그인 안 했으면 로그인·회원가입 화면만 보여 준다
@@ -89,8 +96,8 @@ class MainActivity : ComponentActivity() {
                                 cameraUploadViewModel.reset()
                                 showCamera = false
                             },
-                            onPhotoConfirmed = { uri ->
-                                cameraUploadViewModel.upload(uri)
+                            onPhotoConfirmed = { uri, takenAtMillis ->
+                                cameraUploadViewModel.upload(uri, takenAtMillis)
                             },
                             isUploading = uploadState.isUploading,
                             uploadError = uploadState.errorMessage,
@@ -100,6 +107,10 @@ class MainActivity : ComponentActivity() {
                         showMission -> MissionScreen(
                             viewModel = missionViewModel,
                             onBack = { showMission = false },
+                            onOpenCamera = {
+                                cameraUploadViewModel.reset()
+                                showCamera = true
+                            },
                             modifier = Modifier.padding(innerPadding)
                         )
 

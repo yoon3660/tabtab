@@ -52,4 +52,24 @@ class CameraUploadRepository(
             throw exception
         }
     }
+
+    suspend fun saveRecord(
+        photo: UploadedPhoto,
+        takenAtMillis: Long,
+        missionStartedAt: Long
+    ) {
+        val data = mapOf<String, Any?>(
+            "userId" to photo.userId,
+            "takenAtMillis" to takenAtMillis,
+            "photoUrl" to photo.photoUrl,
+            "beforePhotoUrl" to null,
+            "score" to null,
+            "missionStartedAt" to missionStartedAt
+        )
+
+        db.collection("records")
+            .document(photo.recordId)
+            .set(data)
+            .await()
+    }
 }
