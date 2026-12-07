@@ -86,6 +86,7 @@ fun ChallengeTestScreen(
     onOpenCalendar: () -> Unit,
     onOpenScoreTest: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenCamera: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -167,6 +168,9 @@ fun ChallengeTestScreen(
 
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onOpenProfile) { Text("내 프로필") }
+
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onOpenCamera) {  Text("카메라 테스트") }
     }
 }
 

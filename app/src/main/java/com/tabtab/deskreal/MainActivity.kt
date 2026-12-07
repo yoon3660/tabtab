@@ -19,6 +19,7 @@ import com.tabtab.deskreal.auth.LoginScreen
 import com.tabtab.deskreal.auth.SignUpScreen
 import com.tabtab.deskreal.calendar.CalendarScreen
 import com.tabtab.deskreal.calendar.CalendarViewModel
+import com.tabtab.deskreal.camera.CameraScreen
 import com.tabtab.deskreal.challenge.ChallengeTestScreen
 import com.tabtab.deskreal.challenge.MissionNotifier
 import com.tabtab.deskreal.challenge.MissionScheduler
@@ -29,6 +30,7 @@ import com.tabtab.deskreal.profile.ProfileScreen
 import com.tabtab.deskreal.profile.ProfileViewModel
 import com.tabtab.deskreal.score.ScoreTestScreen
 import com.tabtab.deskreal.ui.theme.DeskRealTheme
+import android.widget.Toast
 
 class MainActivity : ComponentActivity() {
 
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var showMission by mutableStateOf(false)
     private var showScoreTest by mutableStateOf(false)
     private var showProfile by mutableStateOf(false)
+    private var showCamera by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +65,20 @@ class MainActivity : ComponentActivity() {
                         } else {
                             LoginScreen(authViewModel, Modifier.padding(innerPadding))
                         }
+
+                        showCamera -> CameraScreen(
+                            onBack = { showCamera = false },
+                            onPhotoConfirmed = { uri ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "사진 선택 완료: ${uri.lastPathSegment}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+
+                                showCamera = false
+                            },
+                            modifier = Modifier.padding(innerPadding)
+                        )
 
                         showMission -> MissionScreen(
                             viewModel = missionViewModel,
@@ -95,6 +112,7 @@ class MainActivity : ComponentActivity() {
                             onOpenCalendar = { showCalendar = true },
                             onOpenScoreTest = { showScoreTest = true },
                             onOpenProfile = { showProfile = true },
+                            onOpenCamera = { showCamera = true },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
