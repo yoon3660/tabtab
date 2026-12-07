@@ -2,6 +2,8 @@
 
 Firestore, Storage에 저장하는 데이터 구조 정리. 필드 추가하거나 바꿀 때는 여기 먼저 고치고 공유해 주세요.
 
+![DB 관계도](DB_DIAGRAM.png)
+
 ## 기본 규칙
 
 - 시각은 전부 epoch millis(Long)로 저장 (Timestamp 안 씀)
@@ -45,7 +47,7 @@ val q = keyword.lowercase()
 db.collection("users")
     .orderBy("nicknameLower")
     .startAt(q)
-    .endAt(q + "")
+    .endAt(q + "\uf8ff")
     .limit(20)
 ```
 
@@ -120,16 +122,24 @@ db.collection("records")
 
 ## 보안 규칙
 
+규칙 파일: `firestore.rules`, `storage.rules` (저장소 루트). 친구는 내 인증 기록과 사진을 볼 수 있음 (친구 피드).
+
 | 경로 | 읽기 | 쓰기 |
 |---|---|---|
-| users/{uid} | 로그인한 사용자 (닉네임 검색 때문) | 본인 |
-| users/{uid}/friends | 본인 | 본인 + 친구 수락할 때 상대방 |
-| friendRequests | 보낸 사람, 받은 사람 | 생성은 보낸 사람, 수락/거절은 받은 사람 |
-| records | 본인 (친구 공개는 아래 논의 후) | 본인 |
-| Storage photos/{uid} | 본인 (친구 공개는 아래 논의 후) | 본인 |
+| users/{uid} | 로그인한 사용자 (닉네임 검색 때문) | 본인. email, createdAt은 수정 불가 |
+| users/{uid}/friends | 본인 | 생성은 친구 수락 batch에서만, 삭제는 양쪽 다 가능 |
+| friendRequests | 보낸 사람, 받은 사람 | 보내기는 보낸 사람(닉네임은 내 닉네임과 같아야 함), 수락/거절은 받은 사람 |
+| records | 본인 + 친구 | 본인 |
+| Storage photos/{uid} | 본인 + 친구 | 본인 (5MB 이하 이미지만) |
 
-친구 수락할 때 상대방 friends 문서 쓰는 건 getAfter()로 같은 batch에서 요청이 accepted가 되는지 확인해서 허용함.
+- 친구 수락할 때 상대방 friends 문서 쓰는 건 같은 batch에서 요청이 pending -> accepted로 바뀌는 경우만 허용 (getAfter 사용)
+- Storage 규칙은 Firestore의 friends 문서를 확인함. 처음 배포할 때 콘솔에서 Firestore 접근 권한 허용 창이 뜨면 허용
+- 사진 다운로드 URL은 주소를 아는 사람은 규칙과 상관없이 열 수 있음 (Firebase 다운로드 URL 특성)
 
-## 논의 필요
+### 배포
 
-- 친구가 내 인증 기록이랑 사진을 볼 수 있게 할지 (피드 만들지에 따라 records, Storage 읽기 규칙이 달라짐)
+콘솔 규칙 탭에 파일 내용을 붙여 넣거나, Firebase CLI로 배포.
+
+```
+firebase deploy --only firestore:rules,firestore:indexes,storage
+```
