@@ -57,6 +57,8 @@ import kotlinx.coroutines.CancellationException
 fun CameraScreen(
     onBack: () -> Unit,
     onPhotoConfirmed: (Uri) -> Unit,
+    isUploading: Boolean,
+    uploadError: String?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -124,8 +126,10 @@ fun CameraScreen(
     }
 
     val discardAndBack: () -> Unit = {
-        photoPath?.let { File(it).delete() }
-        onBack()
+        if (!isUploading) {
+            photoPath?.let { File(it).delete() }
+            onBack()
+        }
     }
 
     BackHandler(onBack = discardAndBack)
@@ -180,6 +184,7 @@ fun CameraScreen(
                             File(capturedPath).delete()
                             photoPath = null
                         },
+                        enabled = !isUploading,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("다시 촬영")
@@ -191,10 +196,10 @@ fun CameraScreen(
                                 Uri.fromFile(File(capturedPath))
                             )
                         },
-                        enabled = previewBitmap != null,
+                        enabled = previewBitmap != null && !isUploading,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("이 사진 사용")
+                        Text(if (isUploading) "업로드 중…" else "사진 업로드")
                     }
                 }
             }
@@ -234,7 +239,17 @@ fun CameraScreen(
             }
         }
 
-        TextButton(onClick = discardAndBack) {
+        uploadError?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        TextButton(
+            onClick = discardAndBack,
+            enabled = !isUploading
+        ) {
             Text("돌아가기")
         }
     }

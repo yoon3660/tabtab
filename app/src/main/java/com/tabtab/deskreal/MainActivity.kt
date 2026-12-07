@@ -31,6 +31,8 @@ import com.tabtab.deskreal.profile.ProfileViewModel
 import com.tabtab.deskreal.score.ScoreTestScreen
 import com.tabtab.deskreal.ui.theme.DeskRealTheme
 import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import com.tabtab.deskreal.camera.CameraUploadViewModel
 
 class MainActivity : ComponentActivity() {
 
@@ -46,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private var showProfile by mutableStateOf(false)
     private var showCamera by mutableStateOf(false)
 
+    private val cameraUploadViewModel: CameraUploadViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -58,6 +62,20 @@ class MainActivity : ComponentActivity() {
             DeskRealTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     val authState by authViewModel.uiState.collectAsState()
+                    val uploadState by cameraUploadViewModel.uiState.collectAsState()
+
+                    LaunchedEffect(uploadState.uploadedPhoto) {
+                        if (uploadState.uploadedPhoto != null) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "사진 업로드 완료",
+                                Toast.LENGTH_SHORT
+                            ).show()
+
+                            showCamera = false
+                            cameraUploadViewModel.reset()
+                        }
+                    }
                     when {
                         // 로그인 안 했으면 로그인·회원가입 화면만 보여 준다
                         !authState.isLoggedIn -> if (authState.isSignUpMode) {
@@ -67,16 +85,15 @@ class MainActivity : ComponentActivity() {
                         }
 
                         showCamera -> CameraScreen(
-                            onBack = { showCamera = false },
-                            onPhotoConfirmed = { uri ->
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "사진 선택 완료: ${uri.lastPathSegment}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-
+                            onBack = {
+                                cameraUploadViewModel.reset()
                                 showCamera = false
                             },
+                            onPhotoConfirmed = { uri ->
+                                cameraUploadViewModel.upload(uri)
+                            },
+                            isUploading = uploadState.isUploading,
+                            uploadError = uploadState.errorMessage,
                             modifier = Modifier.padding(innerPadding)
                         )
 
@@ -112,7 +129,10 @@ class MainActivity : ComponentActivity() {
                             onOpenCalendar = { showCalendar = true },
                             onOpenScoreTest = { showScoreTest = true },
                             onOpenProfile = { showProfile = true },
-                            onOpenCamera = { showCamera = true },
+                            onOpenCamera = {
+                                cameraUploadViewModel.reset()
+                                showCamera = true
+                            },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
