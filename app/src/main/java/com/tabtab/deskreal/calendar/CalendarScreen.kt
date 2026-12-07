@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,7 +46,8 @@ fun CalendarScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-
+    // 들어올 때마다 새로 읽는다
+    LaunchedEffect(Unit) { viewModel.refresh() }
     BackHandler(onBack = onBack)
 
     Column(
@@ -70,7 +72,11 @@ fun CalendarScreen(
         )
 
         Spacer(Modifier.height(12.dp))
-        MonthSummary(records = state.records.values, isLoading = state.isLoading)
+        MonthSummary(
+            records = state.records.values,
+            isLoading = state.isLoading,
+            errorMessage = state.errorMessage
+        )
 
         Spacer(Modifier.height(16.dp))
         DayDetail(date = state.selectedDate, record = state.selectedRecord)
@@ -218,7 +224,11 @@ private fun DayCell(
 }
 
 @Composable
-private fun MonthSummary(records: Collection<CertificationRecord>, isLoading: Boolean) {
+private fun MonthSummary(
+    records: Collection<CertificationRecord>,
+    isLoading: Boolean,
+    errorMessage: String?
+) {
     val text = when {
         isLoading -> "불러오는 중..."
         records.isEmpty() -> "이번 달 인증 기록이 없어요"
