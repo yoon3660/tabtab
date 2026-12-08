@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.tabtab.deskreal.score.CertificationScoreService
 
 data class SavedCertification(
     val photo: UploadedPhoto,
@@ -33,6 +34,7 @@ class CameraUploadViewModel(
 
     private val auth = FirebaseAuth.getInstance()
     private val repository = CameraUploadRepository()
+    private val scoreService = CertificationScoreService()
 
     private val _uiState = MutableStateFlow(CameraUploadUiState())
     val uiState = _uiState.asStateFlow()
@@ -107,6 +109,12 @@ class CameraUploadViewModel(
                     uri = uri
                 )
 
+                val score = scoreService.calculateOrNull(
+                    context = context,
+                    uid = uid,
+                    photoUri = uri
+                )
+
                 check(auth.currentUser?.uid == uid) {
                     "로그인 계정이 변경됐어요."
                 }
@@ -127,7 +135,8 @@ class CameraUploadViewModel(
                 repository.saveRecord(
                     photo = photo,
                     takenAtMillis = takenAtMillis,
-                    missionStartedAt = mission.startedAt
+                    missionStartedAt = mission.startedAt,
+                    score = score
                 )
 
                 // 저장 중 계정이 바뀌었으면 이전 계정 결과를 표시하지 않는다.

@@ -56,14 +56,15 @@ class CameraUploadRepository(
     suspend fun saveRecord(
         photo: UploadedPhoto,
         takenAtMillis: Long,
-        missionStartedAt: Long
+        missionStartedAt: Long,
+        score: Int? = null
     ) {
         val data = mapOf<String, Any?>(
             "userId" to photo.userId,
             "takenAtMillis" to takenAtMillis,
             "photoUrl" to photo.photoUrl,
             "beforePhotoUrl" to null,
-            "score" to null,
+            "score" to score,
             "missionStartedAt" to missionStartedAt
         )
 
