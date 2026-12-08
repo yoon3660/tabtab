@@ -26,6 +26,10 @@ import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
 import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionViewModel
+import com.tabtab.deskreal.feed.FriendFeedScreen
+import com.tabtab.deskreal.feed.FriendFeedViewModel
+import com.tabtab.deskreal.friend.FriendScreen
+import com.tabtab.deskreal.friend.FriendViewModel
 import com.tabtab.deskreal.profile.ProfileScreen
 import com.tabtab.deskreal.profile.ProfileViewModel
 import com.tabtab.deskreal.score.ScoreTestScreen
@@ -40,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private val calendarViewModel: CalendarViewModel by viewModels()
     private val authViewModel: AuthViewModel by viewModels()
     private val profileViewModel: ProfileViewModel by viewModels()
+    private val friendFeedViewModel: FriendFeedViewModel by viewModels()
+    private val friendViewModel: FriendViewModel by viewModels()
     private var showCalendar by mutableStateOf(false)
 
     // 임시 화면 전환. 팀에서 화면 이동 방식(Navigation)을 정하면 교체.
@@ -47,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private var showScoreTest by mutableStateOf(false)
     private var showProfile by mutableStateOf(false)
     private var showCamera by mutableStateOf(false)
+    private var showFriendFeed by mutableStateOf(false)
+    private var showFriends by mutableStateOf(false)
 
     private val cameraUploadViewModel: CameraUploadViewModel by viewModels()
 
@@ -114,6 +122,25 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
 
+                        showFriends -> FriendScreen(
+                            viewModel = friendViewModel,
+                            onBack = { showFriends = false },
+                            modifier = Modifier.padding(innerPadding)
+                        )
+
+                        showFriendFeed -> {
+                            val uid = authState.currentUid
+                            if (uid != null) {
+                                FriendFeedScreen(
+                                    viewModel = friendFeedViewModel,
+                                    userId = uid,
+                                    onBack = { showFriendFeed = false },
+                                    onOpenFriends = { showFriends = true },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
+                            }
+                        }
+
                         showCalendar -> CalendarScreen(
                             viewModel = calendarViewModel,
                             onBack = { showCalendar = false },
@@ -129,6 +156,10 @@ class MainActivity : ComponentActivity() {
                             viewModel = profileViewModel,
                             onLogout = {
                                 showProfile = false
+                                showFriendFeed = false
+                                showFriends = false
+                                friendFeedViewModel.clear()
+                                friendViewModel.clear()
                                 authViewModel.logout()
                             },
                             onBack = { showProfile = false },
@@ -144,6 +175,7 @@ class MainActivity : ComponentActivity() {
                                 cameraUploadViewModel.reset()
                                 showCamera = true
                             },
+                            onOpenFriendFeed = { showFriendFeed = true },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
