@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// 경로는 docs/DB_SCHEMA.md 참고
+// photos/{uid}/reference.jpg, photos/{uid}/{recordId}/before.jpg, after.jpg
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // ownerUid의 친구 목록에 내가 있는지 (Firestore 확인)
+    function isFriendOf(ownerUid) {
+      return firestore.exists(
+        /databases/(default)/documents/users/$(ownerUid)/friends/$(request.auth.uid));
+    }
+
+    match /photos/{uid}/{allPaths=**} {
+      // 본인 + 친구 (친구 피드)
+      allow read: if signedIn() && (request.auth.uid == uid || isFriendOf(uid));
+
+      // 본인만, 5MB 이하 이미지만
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 위에 없는 경로는 전부 막음
+  }
+}

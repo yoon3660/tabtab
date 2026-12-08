@@ -2,6 +2,8 @@
 
 Firestore, Storage에 저장하는 데이터 구조 정리. 필드 추가하거나 바꿀 때는 여기 먼저 고치고 공유해 주세요.
 
+![DB 관계도](DB_DIAGRAM.png)
+
 ## 기본 규칙
 
 - 시각은 전부 epoch millis(Long)로 저장 (Timestamp 안 씀)
@@ -14,6 +16,7 @@ Firestore, Storage에 저장하는 데이터 구조 정리. 필드 추가하거�
 ```
 users/{uid}                       사용자 정보
 users/{uid}/friends/{friendUid}   친구 목록
+nicknames/{nicknameLower}         닉네임 예약 (중복 방지)
 friendRequests/{fromUid_toUid}    친구 요청
 records/{recordId}                인증 기록
 
@@ -36,7 +39,8 @@ photos/{uid}/{recordId}/after.jpg       인증 사진
 | referencePhotoUrl | String? | 기준 사진 (점수 비교용). 등록 전이면 null |
 | createdAt | Long | 가입 시각 |
 
-- 닉네임은 중복 불가. 가입하거나 닉네임 바꿀 때 nicknameLower로 같은 닉네임 있는지 먼저 확인함
+- 닉네임은 2~12자, 한글·영문·숫자·_만 가능
+- 닉네임은 중복 불가. nicknames 예약 문서로 막음 (아래 참고)
 - 닉네임 바꿀 때 nickname, nicknameLower 같이 바꾸기
 - 친구 검색은 닉네임 앞부분으로 찾음 (대소문자 구분 X)
 
@@ -45,9 +49,21 @@ val q = keyword.lowercase()
 db.collection("users")
     .orderBy("nicknameLower")
     .startAt(q)
-    .endAt(q + "")
+    .endAt(q + "\uf8ff")
     .limit(20)
 ```
+
+## nicknames/{nicknameLower}
+
+닉네임 예약. 문서가 있으면 그 닉네임은 사용 중. 문서 ID는 닉네임 소문자.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| uid | String | 이 닉네임을 쓰는 사람 |
+
+- 가입: 트랜잭션 하나로 nicknames/{닉네임} 확인 -> 없으면 nicknames, users 같이 저장. 동시에 같은 닉네임으로 가입해도 한 명만 성공
+- 닉네임 수정: 트랜잭션 하나로 새 닉네임 예약 + 이전 예약 삭제 + users 수정. 대소문자만 바꾸면 예약은 그대로
+- 규칙에서도 users 저장할 때 같은 트랜잭션에서 예약했는지 확인함
 
 ## users/{uid}/friends/{friendUid}
 
@@ -120,16 +136,25 @@ db.collection("records")
 
 ## 보안 규칙
 
+규칙 파일: `firestore.rules`, `storage.rules` (저장소 루트). 친구는 내 인증 기록과 사진을 볼 수 있음 (친구 피드).
+
 | 경로 | 읽기 | 쓰기 |
 |---|---|---|
-| users/{uid} | 로그인한 사용자 (닉네임 검색 때문) | 본인 |
-| users/{uid}/friends | 본인 | 본인 + 친구 수락할 때 상대방 |
-| friendRequests | 보낸 사람, 받은 사람 | 생성은 보낸 사람, 수락/거절은 받은 사람 |
-| records | 본인 (친구 공개는 아래 논의 후) | 본인 |
-| Storage photos/{uid} | 본인 (친구 공개는 아래 논의 후) | 본인 |
+| users/{uid} | 로그인한 사용자 (닉네임 검색 때문) | 본인. email, createdAt은 수정 불가 |
+| nicknames | 로그인한 사용자 (문서 하나씩만, 목록 X) | 내 닉네임으로 바꿀 때만 예약/해제 |
+| users/{uid}/friends | 본인 | 생성은 친구 수락 batch에서만, 삭제는 양쪽 다 가능 |
+| friendRequests | 보낸 사람, 받은 사람 | 보내기는 보낸 사람(닉네임은 내 닉네임과 같아야 함), 수락/거절은 받은 사람 |
+| records | 본인 + 친구 | 본인 |
+| Storage photos/{uid} | 본인 + 친구 | 본인 (5MB 이하 이미지만) |
 
-친구 수락할 때 상대방 friends 문서 쓰는 건 getAfter()로 같은 batch에서 요청이 accepted가 되는지 확인해서 허용함.
+- 친구 수락할 때 상대방 friends 문서 쓰는 건 같은 batch에서 요청이 pending -> accepted로 바뀌는 경우만 허용 (getAfter 사용)
+- Storage 규칙은 Firestore의 friends 문서를 확인함. 처음 배포할 때 콘솔에서 Firestore 접근 권한 허용 창이 뜨면 허용
+- 사진 다운로드 URL은 주소를 아는 사람은 규칙과 상관없이 열 수 있음 (Firebase 다운로드 URL 특성)
 
-## 논의 필요
+### 배포
 
-- 친구가 내 인증 기록이랑 사진을 볼 수 있게 할지 (피드 만들지에 따라 records, Storage 읽기 규칙이 달라짐)
+콘솔 규칙 탭에 파일 내용을 붙여 넣거나, Firebase CLI로 배포.
+
+```
+firebase deploy --only firestore:rules,firestore:indexes,storage
+```
