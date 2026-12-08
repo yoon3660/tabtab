@@ -8,6 +8,7 @@ import com.tabtab.deskreal.auth.FirebaseAuthRepository
 import com.tabtab.deskreal.profile.FirestoreProfileRepository
 import com.tabtab.deskreal.profile.ProfileRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,22 +46,34 @@ class FriendViewModel : ViewModel() {
 
     /** 요청·수락할 때 상대에게 저장할 내 닉네임 */
     private var myNickname: String = ""
+    private var ownerUid: String? = null
+    private var generation = 0L
+    private var loadJob: Job? = null
+    private var workJob: Job? = null
 
     /** 친구 목록과 요청 목록을 다시 읽는다. 화면에 들어올 때 호출. */
     fun load() {
+        clear()
         val uid = authRepository.currentUid ?: return
+        ownerUid = uid
+        val requestGeneration = generation
         _uiState.value = FriendUiState(isLoading = true)
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
-                myNickname = profileRepository.getProfile(uid)?.nickname.orEmpty()
+                val nickname = profileRepository.getProfile(uid)?.nickname.orEmpty()
+                if (!isCurrent(uid, requestGeneration)) return@launch
+                myNickname = nickname
                 refreshLists(uid)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (!isCurrent(uid, requestGeneration)) return@launch
                 Log.w(TAG, "친구 목록 불러오기 실패", e)
                 _uiState.update { it.copy(message = "친구 목록을 불러오지 못했습니다.") }
             } finally {
-                _uiState.update { it.copy(isLoading = false) }
+                if (isCurrent(uid, requestGeneration)) {
+                    _uiState.update { it.copy(isLoading = false) }
+                }
             }
         }
     }
@@ -121,21 +134,46 @@ class FriendViewModel : ViewModel() {
         _uiState.update { it.copy(message = null) }
     }
 
+    fun clear() {
+        generation++
+        loadJob?.cancel()
+        workJob?.cancel()
+        loadJob = null
+        workJob = null
+        ownerUid = null
+        myNickname = ""
+        _uiState.value = FriendUiState()
+    }
+
+    private fun isCurrent(uid: String, requestGeneration: Long): Boolean {
+        return ownerUid == uid && authRepository.currentUid == uid &&
+            generation == requestGeneration
+    }
+
     /** 친구·요청 목록을 새로 읽고, 검색 결과의 관계 표시도 다시 맞춘다. */
     private suspend fun refreshLists(uid: String) = coroutineScope {
+        val requestGeneration = generation
         val friends = async { repository.getFriends(uid) }
         val received = async { repository.getReceivedRequests(uid) }
         val sent = async { repository.getSentRequests(uid) }
-        val newState = _uiState.value.copy(
-            friends = friends.await(),
-            receivedRequests = received.await(),
-            sentRequests = sent.await()
-        )
-        _uiState.value = newState.copy(
-            searchResults = newState.searchResults.map {
-                it.copy(relation = relationOf(it.user.uid, newState))
-            }
-        )
+        val loadedFriends = friends.await()
+        val loadedReceived = received.await()
+        val loadedSent = sent.await()
+        if (!isCurrent(uid, requestGeneration)) return@coroutineScope
+
+        // 기다리는 동안 바뀐 검색 결과와 버튼 상태를 보존한다.
+        _uiState.update { current ->
+            val updated = current.copy(
+                friends = loadedFriends,
+                receivedRequests = loadedReceived,
+                sentRequests = loadedSent
+            )
+            updated.copy(
+                searchResults = updated.searchResults.map { result ->
+                    result.copy(relation = relationOf(result.user.uid, updated))
+                }
+            )
+        }
     }
 
     private fun relationOf(otherUid: String, state: FriendUiState): Relation = when {
@@ -147,20 +185,28 @@ class FriendViewModel : ViewModel() {
 
     /** 버튼 동작 공통 처리: 중복 실행 막기, 실패 문구 표시 */
     private fun work(failMessage: String, action: suspend () -> Unit) {
-        if (_uiState.value.isWorking) return
+        val uid = ownerUid ?: return
+        val requestGeneration = generation
+        if (!isCurrent(uid, requestGeneration)) return
+        if (_uiState.value.isWorking || _uiState.value.isLoading) return
         _uiState.update { it.copy(isWorking = true, message = null) }
-        viewModelScope.launch {
+        workJob = viewModelScope.launch {
             try {
                 action()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FriendException) {
-                _uiState.update { it.copy(message = e.message) }
+                if (isCurrent(uid, requestGeneration)) {
+                    _uiState.update { it.copy(message = e.message) }
+                }
             } catch (e: Exception) {
+                if (!isCurrent(uid, requestGeneration)) return@launch
                 Log.w(TAG, failMessage, e)
                 _uiState.update { it.copy(message = failMessage) }
             } finally {
-                _uiState.update { it.copy(isWorking = false) }
+                if (isCurrent(uid, requestGeneration)) {
+                    _uiState.update { it.copy(isWorking = false) }
+                }
             }
         }
     }

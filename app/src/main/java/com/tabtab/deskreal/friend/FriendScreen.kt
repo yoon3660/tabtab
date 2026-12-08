@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +49,9 @@ fun FriendScreen(
     var friendToRemove by remember { mutableStateOf<Friend?>(null) }
 
     LaunchedEffect(Unit) { viewModel.load() }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.clear() }
+    }
     BackHandler(onBack = onBack)
 
     Column(
@@ -71,7 +75,10 @@ fun FriendScreen(
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { viewModel.search(keyword) }, enabled = !state.isWorking) {
+            Button(
+                onClick = { viewModel.search(keyword) },
+                enabled = !state.isWorking && !state.isLoading
+            ) {
                 Text("검색")
             }
         }
