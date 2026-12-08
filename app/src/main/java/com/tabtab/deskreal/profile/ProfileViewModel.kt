@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tabtab.deskreal.auth.AuthRepository
 import com.tabtab.deskreal.auth.FirebaseAuthRepository
+import com.tabtab.deskreal.auth.NicknameRule
 import com.tabtab.deskreal.score.loadBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -87,6 +88,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(nicknameError = "닉네임을 입력해 주세요.") }
             return
         }
+        if (!NicknameRule.isValid(nickname)) {
+            _uiState.update { it.copy(nicknameError = NicknameRule.MESSAGE) }
+            return
+        }
         if (nickname == current.nickname) {
             cancelEditNickname()
             return
@@ -95,15 +100,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(isSaving = true, nicknameError = null) }
         viewModelScope.launch {
             try {
-                // 내 닉네임의 대소문자만 바꾸는 경우는 중복이 아니다
-                val changedLower = nickname.lowercase() != current.nicknameLower
-                if (changedLower && authRepository.isNicknameTaken(nickname)) {
+                if (!repository.updateNickname(uid, current.nicknameLower, nickname)) {
                     _uiState.update {
                         it.copy(isSaving = false, nicknameError = "이미 사용 중인 닉네임입니다.")
                     }
                     return@launch
                 }
-                repository.updateNickname(uid, nickname)
                 _uiState.update {
                     it.copy(
                         profile = current.copy(
