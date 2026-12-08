@@ -60,7 +60,7 @@ fun SignUpScreen(
         OutlinedTextField(
             value = nickname,
             onValueChange = { nickname = it },
-            label = { Text("닉네임") },
+            label = { Text("닉네임 (2~12자)") },
             singleLine = true,
             enabled = !state.isLoading,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

@@ -155,7 +155,7 @@ private fun NicknameEditor(
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text("닉네임") },
+            label = { Text("닉네임 (2~12자)") },
             singleLine = true,
             enabled = !isSaving,
             isError = error != null,
