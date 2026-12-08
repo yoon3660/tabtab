@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.tabtab.deskreal.auth.AuthViewModel
+import com.tabtab.deskreal.auth.CompleteProfileScreen
 import com.tabtab.deskreal.auth.LoginScreen
 import com.tabtab.deskreal.auth.SignUpScreen
 import com.tabtab.deskreal.calendar.CalendarScreen
@@ -62,6 +63,10 @@ class MainActivity : ComponentActivity() {
                         } else {
                             LoginScreen(authViewModel, Modifier.padding(innerPadding))
                         }
+
+                        // 가입 도중 앱이 꺼져서 프로필이 없는 계정이면 가입 마무리부터
+                        authState.needsProfile ->
+                            CompleteProfileScreen(authViewModel, Modifier.padding(innerPadding))
 
                         showMission -> MissionScreen(
                             viewModel = missionViewModel,
