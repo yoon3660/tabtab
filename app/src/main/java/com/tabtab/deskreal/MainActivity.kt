@@ -9,10 +9,15 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.tabtab.deskreal.auth.AuthViewModel
+import com.tabtab.deskreal.auth.CompleteProfileScreen
+import com.tabtab.deskreal.auth.LoginScreen
+import com.tabtab.deskreal.auth.SignUpScreen
 import com.tabtab.deskreal.calendar.CalendarScreen
 import com.tabtab.deskreal.calendar.CalendarViewModel
 import com.tabtab.deskreal.challenge.ChallengeTestScreen
@@ -28,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private val missionViewModel: MissionViewModel by viewModels()
     private val calendarViewModel: CalendarViewModel by viewModels()
+    private val authViewModel: AuthViewModel by viewModels()
     private var showCalendar by mutableStateOf(false)
 
     // 임시 화면 전환. 팀에서 화면 이동 방식(Navigation)을 정하면 교체.
@@ -45,7 +51,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             DeskRealTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    val authState by authViewModel.uiState.collectAsState()
                     when {
+                        // 로그인 안 했으면 로그인·회원가입 화면만 보여 준다
+                        !authState.isLoggedIn -> if (authState.isSignUpMode) {
+                            SignUpScreen(authViewModel, Modifier.padding(innerPadding))
+                        } else {
+                            LoginScreen(authViewModel, Modifier.padding(innerPadding))
+                        }
+
+                        // 가입 도중 앱이 꺼져서 프로필이 없는 계정이면 가입 마무리부터
+                        authState.needsProfile ->
+                            CompleteProfileScreen(authViewModel, Modifier.padding(innerPadding))
+
                         showMission -> MissionScreen(
                             viewModel = missionViewModel,
                             onBack = { showMission = false },
