@@ -146,6 +146,7 @@ db.collection("records")
 - 친구의 공개 기록에만 누를 수 있음 (내 기록 X)
 - 개수는 count()로 셈. 따로 숫자 필드 안 둠 (친구 수가 적어서 충분)
 - 기록 주인과 그 기록을 볼 수 있는 친구가 읽을 수 있음
+- 누른 친구 목록: likes 문서 ID(uid)로 users/{uid}.nickname을 읽어서 표시 (지금 닉네임)
 
 ```kotlin
 val likes = db.collection("records").document(recordId).collection("likes")
@@ -195,6 +196,7 @@ val likedByMe = likes.document(myUid).get().await().exists()
 - 닉네임은 해당 친구 문서에 복사된 값을 표시한다.
 - 친구별로 `records.userId == 친구 UID`이고 `isPublic == true`인 기록을 촬영 시각 내림차순으로 최대 20개 조회한다.
 - `isPublic` 조건은 꼭 넣어야 함. 규칙은 필터가 아니라서 조건이 없으면 쿼리 전체가 거부됨
+- 내 공개 기록도 같은 쿼리(userId == 내 uid)로 같이 보여 줌. 내 기록에는 하트 버튼 대신 받은 하트 수가 나오고, 누르면 누른 친구 목록을 보여 줌
 - 조회 결과를 합쳐 전체 최신 20개를 표시한다. 같은 날의 기록도 각각 표시한다.
 - 사진 주소가 없으면 사진 없음, 점수가 null이면 점수 없음으로 표시한다.
 - 친구 없음, 친구의 인증 기록 없음, 조회 실패 상태를 구분한다.
