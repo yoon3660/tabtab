@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.tabtab.deskreal.friend.FirebaseLikeRepository
+import com.tabtab.deskreal.friend.LikeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,13 +18,19 @@ data class FriendFeedUiState(
     val posts: List<FriendFeedPost> = emptyList(),
     val friendCount: Int = 0,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** 기록 ID별 하트 상태. 조회 전이거나 실패한 기록은 없음 */
+    val likes: Map<String, LikeState> = emptyMap(),
+    /** 하트 저장 중인 기록 ID (연타 방지) */
+    val likingIds: Set<String> = emptySet(),
+    val likeErrorMessage: String? = null
 )
 
 class FriendFeedViewModel : ViewModel() {
 
     private val auth = FirebaseAuth.getInstance()
     private val repository = FriendFeedRepository()
+    private val likeRepository = FirebaseLikeRepository()
 
     private val _uiState = MutableStateFlow(FriendFeedUiState())
     val uiState = _uiState.asStateFlow()
@@ -65,6 +73,11 @@ class FriendFeedViewModel : ViewModel() {
                     posts = result.posts,
                     friendCount = result.friendCount
                 )
+
+                // 사진은 먼저 보여 주고 하트는 뒤이어 채운다. 실패한 기록은 하트 개수 없이 표시
+                val likes = likeRepository.getLikeStates(result.posts.map { it.id }, uid)
+                if (!isCurrentRequest(uid, requestGeneration)) return@launch
+                _uiState.value = _uiState.value.copy(likes = likes)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -75,6 +88,56 @@ class FriendFeedViewModel : ViewModel() {
                 _uiState.value = FriendFeedUiState(
                     userId = uid,
                     errorMessage = messageFor(exception)
+                )
+            }
+        }
+    }
+
+    /** 하트 누르기/취소. 화면에 먼저 반영하고 저장에 실패하면 되돌린다. */
+    fun toggleLike(recordId: String) {
+        val state = _uiState.value
+        val uid = state.userId ?: return
+        if (recordId in state.likingIds || !isCurrentRequest(uid, generation)) return
+
+        val requestGeneration = generation
+        val known = state.likes[recordId]
+        val before = known ?: LikeState()
+        val liked = !before.likedByMe
+        val after = LikeState(
+            count = (before.count + if (liked) 1 else -1).coerceAtLeast(0),
+            likedByMe = liked
+        )
+        _uiState.value = state.copy(
+            likes = state.likes + (recordId to after),
+            likingIds = state.likingIds + recordId,
+            likeErrorMessage = null
+        )
+
+        viewModelScope.launch {
+            try {
+                likeRepository.setLiked(recordId, uid, liked)
+                // 원래 개수를 몰랐으면 서버 값으로 다시 맞춘다
+                val synced = if (known == null) {
+                    likeRepository.getLikeStates(listOf(recordId), uid)[recordId]
+                } else {
+                    null
+                }
+                if (!isCurrentRequest(uid, requestGeneration)) return@launch
+                val current = _uiState.value
+                _uiState.value = current.copy(
+                    likes = synced?.let { current.likes + (recordId to it) } ?: current.likes,
+                    likingIds = current.likingIds - recordId
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                if (!isCurrentRequest(uid, requestGeneration)) return@launch
+                Log.w(TAG, "하트 저장 실패", exception)
+                val current = _uiState.value
+                _uiState.value = current.copy(
+                    likes = current.likes + (recordId to before),
+                    likingIds = current.likingIds - recordId,
+                    likeErrorMessage = likeMessageFor(exception)
                 )
             }
         }
@@ -103,6 +166,18 @@ class FriendFeedViewModel : ViewModel() {
                 "인터넷 연결을 확인하고 다시 시도해 주세요."
 
             else -> "친구 피드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    private fun likeMessageFor(exception: Exception): String {
+        return when ((exception as? FirebaseFirestoreException)?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "하트를 누를 수 없는 기록이에요. 새로고침해 주세요."
+
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "인터넷 연결을 확인하고 다시 시도해 주세요."
+
+            else -> "하트를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
         }
     }
 
