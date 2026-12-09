@@ -82,7 +82,11 @@ fun CalendarScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        DayDetail(date = state.selectedDate, record = state.selectedRecord)
+        DayDetail(
+            date = state.selectedDate,
+            record = state.selectedRecord,
+            likeCount = state.selectedLikeCount
+        )
 
         Spacer(Modifier.height(8.dp))
         TextButton(
@@ -255,7 +259,7 @@ private fun MonthSummary(
 }
 
 @Composable
-private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
+private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount: Int?) {
     if (date == null) {
         Text(
             text = "날짜를 선택하면 인증 기록을 볼 수 있어요",
@@ -316,8 +320,14 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
             )
             Spacer(Modifier.height(12.dp))
 
+            record.caption?.let { caption ->
+                Text(caption, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(8.dp))
+            }
+
             Text(
-                text = "인증 시각  ${record.time.format(timeFormatter)}",
+                text = "인증 시각  ${record.time.format(timeFormatter)}" +
+                    if (record.isLate) " · 늦게 인증" else "",
                 style = MaterialTheme.typography.bodyLarge
             )
             Spacer(Modifier.height(4.dp))
@@ -326,6 +336,17 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
                     "사진 유사도  ${it}점 (실험)"
                 } ?: "사진 유사도  점수 없음",
                 style = MaterialTheme.typography.bodyLarge
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (record.isPublic) {
+                    "친구 공개  ♥ " + (likeCount?.toString() ?: "-")
+                } else {
+                    "나만 보기"
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (record.isPublic) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
