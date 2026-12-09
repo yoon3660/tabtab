@@ -19,6 +19,7 @@ users/{uid}/friends/{friendUid}   친구 목록
 nicknames/{nicknameLower}         닉네임 예약 (중복 방지)
 friendRequests/{fromUid_toUid}    친구 요청
 records/{recordId}                인증 기록
+records/{recordId}/likes/{uid}    하트 (누른 사람 uid)
 
 [Storage]
 photos/{uid}/reference.jpg              기준 사진
@@ -111,8 +112,14 @@ nickname은 목록 표시용으로 복사해 둔 값이라 친구가 닉네임�
 | beforePhotoUrl | String? | 정리 전 사진 (before.jpg). 안 찍으면 null |
 | score | Int? | 정리 점수 0~100 |
 | missionStartedAt | Long | 미션 시작 시각 (알림 온 시각) |
+| isPublic | Boolean | 피드 업로드 여부. true면 친구 피드에 보임. 없으면 비공개로 봄 |
+| isLate | Boolean | 지각 여부. 미션 시작 5분 뒤부터 찍으면 true |
+| caption | String? | 피드 캡션. 최대 30자, 안 쓰면 null |
 
-- 시간 안에 인증한 것만 저장. 시간 초과된 미션은 저장 안 함
+- 지각해도 저장함. `isLate = takenAtMillis - missionStartedAt >= 5분(300000)` (카메라 마감 기준과 같음). 규칙에서도 같은 식으로 확인
+- takenAtMillis는 missionStartedAt보다 빠를 수 없음
+- 점수 보고 업로드 안 하기로 해도 기록은 저장함 (isPublic = false). 캘린더에는 나오고 친구 피드에는 안 나옴
+- 나중에 바꿀 수 있는 건 isPublic, caption, photoUrl, beforePhotoUrl, score. 시각, userId, isLate는 못 바꿈
 - 저장 순서: `db.collection("records").document()`로 ID 먼저 받기 -> 그 ID로 사진 업로드 -> URL 넣어서 문서 저장
 - 점수는 인증 사진 확정할 때 기기에서 ScoreCalculator로 계산해서 문서 저장할 때 같이 넣음. 기준 사진이 없거나 계산 실패하면 null
 - 캘린더에서 월별로 불러올 때는 복합 색인 필요 (userId 오름차순 + takenAtMillis 오름차순)
@@ -127,16 +134,36 @@ db.collection("records")
 
 캘린더 CertificationRecord랑은 id = 문서 ID이고 takenAtMillis, photoUrl, score는 이름 그대로 쓰면 됨. MissionRecord.startedAt은 missionStartedAt에 넣기.
 
+## records/{recordId}/likes/{uid}
+
+하트. 문서 ID가 누른 사람 uid라서 한 사람당 하나만 생김.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| createdAt | Long | 누른 시각 |
+
+- 누르기: likes/{내 uid} set, 취소: delete
+- 친구의 공개 기록에만 누를 수 있음 (내 기록 X)
+- 개수는 count()로 셈. 따로 숫자 필드 안 둠 (친구 수가 적어서 충분)
+- 기록 주인과 그 기록을 볼 수 있는 친구가 읽을 수 있음
+
+```kotlin
+val likes = db.collection("records").document(recordId).collection("likes")
+val count = likes.count().get(AggregateSource.SERVER).await().count
+val likedByMe = likes.document(myUid).get().await().exists()
+```
+
 ## Storage
 
 - 사진 경로의 recordId는 records 문서 ID랑 같음
 - 업로드 후 다운로드 URL을 records의 photoUrl / beforePhotoUrl에 저장
 - 기준 사진은 계정당 한 장. 다시 찍으면 reference.jpg 덮어쓰고 referencePhotoUrl도 갱신
 - 기준 사진 바꿔도 예전 기록 점수는 다시 계산하지 않음
+- 기준 사진 등록 여부는 `users/{uid}.referencePhotoUrl != null`로 확인 (홈 등록 안내, 미션 알림 보내기 전 확인)
 
 ## 보안 규칙
 
-규칙 파일: `firestore.rules`, `storage.rules` (저장소 루트). 친구는 내 인증 기록과 사진을 볼 수 있음 (친구 피드).
+규칙 파일: `firestore.rules`, `storage.rules` (저장소 루트). 친구는 내 공개(isPublic = true) 인증 기록과 그 사진을 볼 수 있음 (친구 피드).
 
 | 경로 | 읽기 | 쓰기 |
 |---|---|---|
@@ -144,8 +171,10 @@ db.collection("records")
 | nicknames | 로그인한 사용자 (문서 하나씩만, 목록 X) | 내 닉네임으로 바꿀 때만 예약/해제 |
 | users/{uid}/friends | 본인 | 생성은 친구 수락 batch에서만, 삭제는 양쪽 다 가능 |
 | friendRequests | 보낸 사람, 받은 사람 | 보내기는 보낸 사람(닉네임은 내 닉네임과 같아야 함), 수락/거절은 받은 사람 |
-| records | 본인 + 친구 | 본인 |
-| Storage photos/{uid} | 본인 + 친구 | 본인 (5MB 이하 이미지만) |
+| records | 본인 + 친구(공개 기록만) | 본인. 지각·캡션 값 확인 |
+| records/{id}/likes | 기록 주인 + 기록 볼 수 있는 친구 | 친구 공개 기록에 내 uid로만 |
+| Storage photos/{uid}/reference.jpg | 본인 | 본인 (5MB 이하 이미지만) |
+| Storage photos/{uid}/{recordId}/ | 본인 + 친구(공개 기록만) | 본인 (5MB 이하 이미지만) |
 
 - 친구 수락할 때 상대방 friends 문서 쓰는 건 같은 batch에서 요청이 pending -> accepted로 바뀌는 경우만 허용 (getAfter 사용)
 - Storage 규칙은 Firestore의 friends 문서를 확인함. 처음 배포할 때 콘솔에서 Firestore 접근 권한 허용 창이 뜨면 허용
@@ -164,7 +193,8 @@ db.collection("records")
 
 - `users/{내 uid}/friends`의 문서 ID를 친구 UID로 사용한다.
 - 닉네임은 해당 친구 문서에 복사된 값을 표시한다.
-- 친구별로 `records.userId == 친구 UID`인 기록을 촬영 시각 내림차순으로 최대 20개 조회한다.
+- 친구별로 `records.userId == 친구 UID`이고 `isPublic == true`인 기록을 촬영 시각 내림차순으로 최대 20개 조회한다.
+- `isPublic` 조건은 꼭 넣어야 함. 규칙은 필터가 아니라서 조건이 없으면 쿼리 전체가 거부됨
 - 조회 결과를 합쳐 전체 최신 20개를 표시한다. 같은 날의 기록도 각각 표시한다.
 - 사진 주소가 없으면 사진 없음, 점수가 null이면 점수 없음으로 표시한다.
 - 친구 없음, 친구의 인증 기록 없음, 조회 실패 상태를 구분한다.
@@ -173,6 +203,7 @@ db.collection("records")
 ```kotlin
 db.collection("records")
     .whereEqualTo("userId", friendUid)
+    .whereEqualTo("isPublic", true)
     .orderBy("takenAtMillis", Query.Direction.DESCENDING)
     .limit(20)
 ```
@@ -184,14 +215,15 @@ db.collection("records")
 | 용도 | 필드 1 | 필드 2 |
 |---|---|---|
 | 캘린더 | userId 오름차순 | takenAtMillis 오름차순 |
-| 친구 피드 | userId 오름차순 | takenAtMillis 내림차순 |
+| 친구 피드 | userId 오름차순, isPublic 오름차순 | takenAtMillis 내림차순 |
 
-두 색인은 별개이며, 저장소 루트의 `firestore.indexes.json`에서 관리한다.
+예전 피드 색인(userId 오름차순 + takenAtMillis 내림차순)은 피드 쿼리가 바뀐 뒤 지워도 됨.
+색인은 별개이며, 저장소 루트의 `firestore.indexes.json`에서 관리한다.
 색인이 없으면 `FriendFeedViewModel`의 Logcat 로그에서 생성 링크를 확인할 수 있다.
 
 ### 읽기 권한
 
-- Firestore 인증 기록은 작성자 본인 또는 작성자의 친구가 읽을 수 있다.
+- Firestore 인증 기록은 작성자 본인, 또는 작성자의 친구가 공개 기록(isPublic = true)만 읽을 수 있다.
 - 친구 여부는 `users/{작성자 UID}/friends/{현재 사용자 UID}` 문서의 존재로 판단한다.
 - 친구 수락 시 양쪽 friends 문서가 생성되어야 한다.
 - 친구별 작성자 UID로 조회 범위를 제한한다. 전체 사용자의 기록을 내려받아 앱에서 필터링하지 않는다.
@@ -206,8 +238,9 @@ db.collection("records")
 2. A와 B 계정으로 친구 요청·수락을 진행하고 양쪽 friends 문서를 확인한다.
 3. B가 인증 사진을 제출한 뒤 A의 피드에서 닉네임·사진·시각·점수를 확인한다.
 4. 친구가 아닌 계정의 기록이 표시되지 않는지 확인한다.
-5. 계정을 변경하면 이전 계정의 사진이 남지 않는지 확인한다.
-6. 친구 삭제 후 피드를 새로고침하면 해당 친구의 기록이 사라지는지 확인한다.
+5. B가 업로드 안 함(비공개)을 고른 기록은 A의 피드에 안 나오고, B의 캘린더에는 나오는지 확인한다.
+6. 계정을 변경하면 이전 계정의 사진이 남지 않는지 확인한다.
+7. 친구 삭제 후 피드를 새로고침하면 해당 친구의 기록이 사라지는지 확인한다.
 
 ### 배포
 
