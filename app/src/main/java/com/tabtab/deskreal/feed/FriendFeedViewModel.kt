@@ -7,11 +7,20 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.tabtab.deskreal.friend.FirebaseLikeRepository
 import com.tabtab.deskreal.friend.LikeState
+import com.tabtab.deskreal.friend.Liker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** 내 기록의 하트 누른 친구 목록 창 */
+data class LikersDialogState(
+    val recordId: String,
+    val isLoading: Boolean = true,
+    val likers: List<Liker> = emptyList(),
+    val errorMessage: String? = null
+)
 
 data class FriendFeedUiState(
     val userId: String? = null,
@@ -23,7 +32,8 @@ data class FriendFeedUiState(
     val likes: Map<String, LikeState> = emptyMap(),
     /** 하트 저장 중인 기록 ID (연타 방지) */
     val likingIds: Set<String> = emptySet(),
-    val likeErrorMessage: String? = null
+    val likeErrorMessage: String? = null,
+    val likersDialog: LikersDialogState? = null
 )
 
 class FriendFeedViewModel : ViewModel() {
@@ -36,6 +46,7 @@ class FriendFeedViewModel : ViewModel() {
     val uiState = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var likersJob: Job? = null
     private var generation = 0L
 
     private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
@@ -98,6 +109,8 @@ class FriendFeedViewModel : ViewModel() {
         val state = _uiState.value
         val uid = state.userId ?: return
         if (recordId in state.likingIds || !isCurrentRequest(uid, generation)) return
+        // 내 기록에는 하트를 누를 수 없음 (규칙에서도 거부)
+        if (state.posts.any { it.id == recordId && it.isMine }) return
 
         val requestGeneration = generation
         val known = state.likes[recordId]
@@ -143,10 +156,46 @@ class FriendFeedViewModel : ViewModel() {
         }
     }
 
+    /** 내 기록에 하트 누른 친구 목록 열기 */
+    fun openLikers(recordId: String) {
+        val uid = _uiState.value.userId ?: return
+        if (!isCurrentRequest(uid, generation)) return
+        val requestGeneration = generation
+
+        likersJob?.cancel()
+        _uiState.value = _uiState.value.copy(likersDialog = LikersDialogState(recordId))
+
+        likersJob = viewModelScope.launch {
+            val result = try {
+                LikersDialogState(recordId, isLoading = false, likers = likeRepository.getLikers(recordId))
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Log.w(TAG, "하트 누른 친구 조회 실패", exception)
+                LikersDialogState(
+                    recordId,
+                    isLoading = false,
+                    errorMessage = "하트 누른 친구를 불러오지 못했어요."
+                )
+            }
+            if (!isCurrentRequest(uid, requestGeneration)) return@launch
+            if (_uiState.value.likersDialog?.recordId != recordId) return@launch
+            _uiState.value = _uiState.value.copy(likersDialog = result)
+        }
+    }
+
+    fun closeLikers() {
+        likersJob?.cancel()
+        likersJob = null
+        _uiState.value = _uiState.value.copy(likersDialog = null)
+    }
+
     fun clear() {
         generation++
         loadJob?.cancel()
         loadJob = null
+        likersJob?.cancel()
+        likersJob = null
         _uiState.value = FriendFeedUiState()
     }
 
