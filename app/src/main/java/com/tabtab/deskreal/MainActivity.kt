@@ -81,7 +81,8 @@ class MainActivity : ComponentActivity() {
 
                         missionViewModel.complete(
                             missionStartedAt = saved.missionStartedAt,
-                            submittedAtMillis = saved.submittedAtMillis
+                            submittedAtMillis = saved.submittedAtMillis,
+                            isLate = saved.isLate
                         )
 
                         showCamera = false

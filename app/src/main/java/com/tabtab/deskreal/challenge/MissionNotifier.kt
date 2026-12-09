@@ -43,15 +43,22 @@ object MissionNotifier {
     /**
      * 미션 알림을 보내고, 그 순간부터 5분 미션을 시작한다.
      * 알림을 누르면 미션 화면이 열리고 남은 시간이 이어서 표시된다.
-     * 알림 권한이 없으면 알림도 미션도 시작하지 않는다.
+     *
+     * 알림을 보냈으면 true. 아래 경우에는 알림도 미션도 시작하지 않고 false를 돌려준다.
+     * - 알림 권한이 없을 때
+     * - 오늘 이미 인증했을 때 (알림 전에 미리 인증한 경우 포함)
      */
-    fun showMissionNotification(context: Context) {
+    fun showMissionNotification(context: Context): Boolean {
         if (ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
+        }
+
+        if (MissionStore.load(context)?.status == MissionStatus.COMPLETED) {
+            return false
         }
 
         val startedAt = System.currentTimeMillis()
@@ -85,6 +92,7 @@ object MissionNotifier {
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        return true
     }
 
     /** 미션을 완료했을 때 남아 있는 알림을 지운다. */
