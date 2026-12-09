@@ -57,6 +57,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.tabtab.deskreal.score.SimpleScoreCalculator
 import com.tabtab.deskreal.score.loadBitmap
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -78,7 +79,7 @@ import kotlin.math.roundToInt
 @Composable
 fun CameraScreen(
     onBack: () -> Unit,
-    onPhotoConfirmed: (Uri, Long) -> Unit,
+    onSubmit: (CertificationSubmission) -> Unit,
     isUploading: Boolean,
     uploadError: String?,
     modifier: Modifier = Modifier
@@ -102,6 +103,16 @@ fun CameraScreen(
     var previewError by remember(photoPath) {
         mutableStateOf<String?>(null)
     }
+
+    // 촬영 후 단계: 비교(기준 사진·오늘 사진·점수) → 캡션 입력
+    var showCaptionStep by rememberSaveable { mutableStateOf(false) }
+    var caption by rememberSaveable { mutableStateOf("") }
+    var isPublic by rememberSaveable { mutableStateOf(false) }
+
+    // 비교 화면에 보여 줄 점수. 보여 준 값을 그대로 저장한다.
+    var shownScore by remember(photoPath) { mutableStateOf<Int?>(null) }
+    var isScoring by remember(photoPath) { mutableStateOf(false) }
+    val scoreCalculator = remember { SimpleScoreCalculator() }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -152,6 +163,42 @@ fun CameraScreen(
         }
     }
 
+    // 기준 사진과 촬영한 사진이 모두 준비되면 점수를 계산한다.
+    val referenceBitmap = referenceGuide.bitmap
+    LaunchedEffect(previewBitmap, referenceBitmap) {
+        val captured = previewBitmap
+        if (captured == null || referenceBitmap == null) {
+            shownScore = null
+            isScoring = false
+            return@LaunchedEffect
+        }
+
+        isScoring = true
+        try {
+            shownScore = scoreCalculator.calculate(
+                reference = referenceBitmap,
+                mission = captured
+            )
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            shownScore = null
+        } finally {
+            isScoring = false
+        }
+    }
+
+    val retake: () -> Unit = {
+        if (!isUploading) {
+            photoPath?.let { File(it).delete() }
+            photoPath = null
+            photoTakenAtMillis = 0L
+            showCaptionStep = false
+            caption = ""
+            isPublic = false
+        }
+    }
+
     val discardAndBack: () -> Unit = {
         if (!isUploading) {
             photoPath?.let { File(it).delete() }
@@ -159,7 +206,11 @@ fun CameraScreen(
         }
     }
 
-    BackHandler(onBack = discardAndBack)
+    // 캡션 단계에서 뒤로 가면 비교 화면으로, 그 외에는 촬영을 취소하고 나간다.
+    BackHandler {
+        if (showCaptionStep && !isUploading) showCaptionStep = false
+        else discardAndBack()
+    }
 
     Column(
         modifier = modifier
@@ -168,70 +219,52 @@ fun CameraScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = if (photoPath == null) "책상 사진 촬영" else "촬영한 사진 확인",
+            text = when {
+                photoPath == null -> "책상 사진 촬영"
+                showCaptionStep -> "오늘의 기록 남기기"
+                else -> "기준 사진과 비교"
+            },
             style = MaterialTheme.typography.headlineSmall
         )
 
         val capturedPath = photoPath
 
         when {
-            capturedPath != null -> {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val bitmap = previewBitmap
-                    val error = previewError
-
-                    when {
-                        bitmap != null -> Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "촬영한 책상 사진",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
+            capturedPath != null && showCaptionStep -> CaptionStep(
+                capturedBitmap = previewBitmap,
+                caption = caption,
+                onCaptionChange = { caption = it },
+                isPublic = isPublic,
+                onPublicChange = { isPublic = it },
+                isUploading = isUploading,
+                onBackToCompare = { showCaptionStep = false },
+                onSubmit = {
+                    onSubmit(
+                        CertificationSubmission(
+                            uri = Uri.fromFile(File(capturedPath)),
+                            takenAtMillis = photoTakenAtMillis,
+                            score = shownScore,
+                            caption = caption,
+                            isPublic = isPublic
                         )
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            )
 
-                        error != null -> Text(
-                            text = error,
-                            color = MaterialTheme.colorScheme.error
-                        )
-
-                        else -> CircularProgressIndicator()
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TextButton(
-                        onClick = {
-                            File(capturedPath).delete()
-                            photoPath = null
-                            photoTakenAtMillis = 0L
-                        },
-                        enabled = !isUploading,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("다시 촬영")
-                    }
-
-                    Button(
-                        onClick = {
-                            onPhotoConfirmed(
-                                Uri.fromFile(File(capturedPath)),
-                                photoTakenAtMillis
-                            )
-                        },
-                        enabled = previewBitmap != null && !isUploading,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (isUploading) "인증 저장 중…" else "인증 제출")
-                    }
-                }
-            }
+            capturedPath != null -> PhotoCompareStep(
+                referenceBitmap = referenceBitmap,
+                isReferenceLoading = referenceGuide.isLoading,
+                capturedBitmap = previewBitmap,
+                capturedError = previewError,
+                // 기준 사진을 불러오는 중이면 점수도 아직 기다리는 중이다
+                isScoring = isScoring ||
+                        (referenceGuide.isLoading && previewError == null),
+                score = shownScore,
+                onRetake = retake,
+                onContinue = { showCaptionStep = true },
+                modifier = Modifier.weight(1f)
+            )
 
             hasPermission -> {
                 CameraCapture(

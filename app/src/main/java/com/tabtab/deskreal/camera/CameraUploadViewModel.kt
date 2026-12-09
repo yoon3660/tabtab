@@ -49,8 +49,28 @@ class CameraUploadViewModel(
 
     private var pendingUpload: PendingUpload? = null
 
-    fun upload(uri: Uri, takenAtMillis: Long) {
+    /**
+     * 인증 사진을 올리고 기록을 저장한다.
+     *
+     * @param shownScore 제출 전 비교 화면에서 사용자에게 보여 준 점수. 그대로 저장한다.
+     *                   null이면(비교 화면에서 계산하지 못했으면) 여기서 다시 계산해 본다.
+     * @param caption 피드 캡션. 비어 있으면 저장하지 않는다.
+     * @param isPublic 친구 피드에 올릴지. false여도 기록은 저장되고 캘린더에 나온다.
+     */
+    fun upload(
+        uri: Uri,
+        takenAtMillis: Long,
+        shownScore: Int? = null,
+        caption: String? = null,
+        isPublic: Boolean = false
+    ) {
         if (_uiState.value.isUploading) return
+
+        val cleanCaption = caption
+            ?.replace("\n", " ")
+            ?.trim()
+            ?.take(CAPTION_MAX_LENGTH)
+            ?.takeIf { it.isNotEmpty() }
 
         val uid = auth.currentUser?.uid
 
@@ -103,7 +123,7 @@ class CameraUploadViewModel(
                     uri = uri
                 )
 
-                val score = scoreService.calculateOrNull(
+                val score = shownScore ?: scoreService.calculateOrNull(
                     context = context,
                     uid = uid,
                     photoUri = uri
@@ -129,7 +149,10 @@ class CameraUploadViewModel(
                     photo = photo,
                     takenAtMillis = takenAtMillis,
                     missionStartedAt = missionStartedAt,
-                    score = score
+                    score = score,
+                    isPublic = isPublic,
+                    isLate = recheck.isLate,
+                    caption = cleanCaption
                 )
 
                 // 저장 중 계정이 바뀌었으면 이전 계정 결과를 표시하지 않는다.

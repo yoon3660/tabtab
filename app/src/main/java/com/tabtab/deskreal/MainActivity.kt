@@ -123,10 +123,13 @@ class MainActivity : ComponentActivity() {
                                 cameraUploadViewModel.reset()
                                 showCamera = false
                             },
-                            onPhotoConfirmed = { uri, takenAtMillis ->
+                            onSubmit = { submission ->
                                 cameraUploadViewModel.upload(
-                                    uri,
-                                    takenAtMillis
+                                    uri = submission.uri,
+                                    takenAtMillis = submission.takenAtMillis,
+                                    shownScore = submission.score,
+                                    caption = submission.caption,
+                                    isPublic = submission.isPublic
                                 )
                             },
                             isUploading = uploadState.isUploading,

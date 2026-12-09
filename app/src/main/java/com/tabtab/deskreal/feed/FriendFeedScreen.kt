@@ -163,7 +163,7 @@ private fun FeedPostCard(post: FriendFeedPost) {
             Text(
                 Instant.ofEpochMilli(post.takenAtMillis)
                     .atZone(ZoneId.systemDefault())
-                    .format(feedTimeFormatter),
+                    .format(feedTimeFormatter) + if (post.isLate) " · 늦게 인증" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -194,6 +194,10 @@ private fun FeedPostCard(post: FriendFeedPost) {
                         }
                     }
                 )
+            }
+
+            post.caption?.let { caption ->
+                Text(caption, style = MaterialTheme.typography.bodyLarge)
             }
 
             Text(
