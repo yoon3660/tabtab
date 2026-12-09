@@ -75,13 +75,32 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** 시간 안에 미션을 끝냈을 때 호출 (나중에 지윤의 인증 사진 확정과 연결) */
-    fun complete() {
+    fun complete(
+        missionStartedAt: Long,
+        submittedAtMillis: Long
+    ) {
         val record = MissionStore.load(context) ?: return
-        if (record.status != MissionStatus.RUNNING) {
-            refresh() // 누르는 순간 이미 시간 초과된 경우
+
+        val canComplete =
+            record.status == MissionStatus.RUNNING ||
+                    record.status == MissionStatus.TIMED_OUT
+
+        if (
+            !canComplete ||
+            record.startedAt != missionStartedAt ||
+            submittedAtMillis < record.startedAt ||
+            submittedAtMillis >= record.deadline
+        ) {
+            refresh()
             return
         }
-        MissionStore.finish(context, MissionStatus.COMPLETED, System.currentTimeMillis())
+
+        MissionStore.finish(
+            context,
+            MissionStatus.COMPLETED,
+            submittedAtMillis
+        )
+
         MissionNotifier.cancelMissionNotification(context)
         refresh()
     }

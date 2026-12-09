@@ -35,6 +35,7 @@ import java.util.Locale
 fun MissionScreen(
     viewModel: MissionViewModel,
     onBack: () -> Unit,
+    onOpenCamera: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -50,7 +51,7 @@ fun MissionScreen(
         Text(
             text = when (state.status) {
                 MissionStatus.READY -> "미션을 시작해 주세요"
-                MissionStatus.RUNNING -> "정리 중..."
+                MissionStatus.RUNNING -> "책상 사진을 인증해 주세요"
                 MissionStatus.COMPLETED -> "미션 완료!"
                 MissionStatus.TIMED_OUT -> "시간 초과"
             },
@@ -68,7 +69,7 @@ fun MissionScreen(
                 Button(onClick = viewModel::start) { Text("미션 시작") }
 
             MissionStatus.RUNNING ->
-                Button(onClick = viewModel::complete) { Text("정리 완료") }
+                Button(onClick = onOpenCamera) { Text("인증 사진 촬영") }
 
             MissionStatus.COMPLETED, MissionStatus.TIMED_OUT ->
                 OutlinedButton(onClick = viewModel::reset) { Text("다시 하기") }
@@ -86,6 +87,7 @@ fun ChallengeTestScreen(
     onOpenCalendar: () -> Unit,
     onOpenScoreTest: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenCamera: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -167,6 +169,9 @@ fun ChallengeTestScreen(
 
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onOpenProfile) { Text("내 프로필") }
+
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onOpenCamera) {  Text("카메라 테스트") }
     }
 }
 

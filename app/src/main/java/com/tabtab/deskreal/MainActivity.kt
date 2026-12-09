@@ -2,6 +2,7 @@ package com.tabtab.deskreal
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +22,8 @@ import com.tabtab.deskreal.auth.LoginScreen
 import com.tabtab.deskreal.auth.SignUpScreen
 import com.tabtab.deskreal.calendar.CalendarScreen
 import com.tabtab.deskreal.calendar.CalendarViewModel
+import com.tabtab.deskreal.camera.CameraScreen
+import com.tabtab.deskreal.camera.CameraUploadViewModel
 import com.tabtab.deskreal.challenge.ChallengeTestScreen
 import com.tabtab.deskreal.challenge.MissionNotifier
 import com.tabtab.deskreal.challenge.MissionScheduler
@@ -40,13 +44,15 @@ class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val profileViewModel: ProfileViewModel by viewModels()
     private val friendViewModel: FriendViewModel by viewModels()
-    private var showCalendar by mutableStateOf(false)
+    private val cameraUploadViewModel: CameraUploadViewModel by viewModels()
 
-    // 임시 화면 전환. 팀에서 화면 이동 방식(Navigation)을 정하면 교체.
+    // 임시 화면 전환. Navigation 도입 시 교체.
+    private var showCalendar by mutableStateOf(false)
     private var showMission by mutableStateOf(false)
     private var showScoreTest by mutableStateOf(false)
     private var showProfile by mutableStateOf(false)
     private var showFriends by mutableStateOf(false)
+    private var showCamera by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,23 +64,78 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             DeskRealTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                Scaffold(
+                    modifier = Modifier.fillMaxSize()
+                ) { innerPadding ->
                     val authState by authViewModel.uiState.collectAsState()
+                    val uploadState by cameraUploadViewModel.uiState.collectAsState()
+
+                    // 인증 기록이 저장되면 기존 미션을 완료 처리한다.
+                    LaunchedEffect(uploadState.savedCertification) {
+                        val saved = uploadState.savedCertification
+                            ?: return@LaunchedEffect
+
+                        missionViewModel.complete(
+                            missionStartedAt = saved.missionStartedAt,
+                            submittedAtMillis = saved.submittedAtMillis
+                        )
+
+                        showCamera = false
+                        showMission = true
+                        cameraUploadViewModel.reset()
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "인증 기록 저장 완료",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
                     when {
-                        // 로그인 안 했으면 로그인·회원가입 화면만 보여 준다
-                        !authState.isLoggedIn -> if (authState.isSignUpMode) {
-                            SignUpScreen(authViewModel, Modifier.padding(innerPadding))
-                        } else {
-                            LoginScreen(authViewModel, Modifier.padding(innerPadding))
+                        // 로그인이 먼저 필요하다.
+                        !authState.isLoggedIn -> {
+                            if (authState.isSignUpMode) {
+                                SignUpScreen(
+                                    authViewModel,
+                                    Modifier.padding(innerPadding)
+                                )
+                            } else {
+                                LoginScreen(
+                                    authViewModel,
+                                    Modifier.padding(innerPadding)
+                                )
+                            }
                         }
 
-                        // 가입 도중 앱이 꺼져서 프로필이 없는 계정이면 가입 마무리부터
-                        authState.needsProfile ->
-                            CompleteProfileScreen(authViewModel, Modifier.padding(innerPadding))
+                        // 계정은 있지만 프로필이 없으면 가입을 마무리한다.
+                        authState.needsProfile -> CompleteProfileScreen(
+                            authViewModel,
+                            Modifier.padding(innerPadding)
+                        )
+
+                        showCamera -> CameraScreen(
+                            onBack = {
+                                cameraUploadViewModel.reset()
+                                showCamera = false
+                            },
+                            onPhotoConfirmed = { uri, takenAtMillis ->
+                                cameraUploadViewModel.upload(
+                                    uri,
+                                    takenAtMillis
+                                )
+                            },
+                            isUploading = uploadState.isUploading,
+                            uploadError = uploadState.errorMessage,
+                            modifier = Modifier.padding(innerPadding)
+                        )
 
                         showMission -> MissionScreen(
                             viewModel = missionViewModel,
                             onBack = { showMission = false },
+                            onOpenCamera = {
+                                cameraUploadViewModel.reset()
+                                showCamera = true
+                            },
                             modifier = Modifier.padding(innerPadding)
                         )
 
@@ -89,7 +150,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
 
-                        // 친구 화면은 프로필에서 들어가므로 뒤로 가면 프로필로 돌아간다
+                        // 친구 화면에서 돌아가면 프로필이 다시 보인다.
                         showFriends -> FriendScreen(
                             viewModel = friendViewModel,
                             onBack = { showFriends = false },
@@ -100,6 +161,7 @@ class MainActivity : ComponentActivity() {
                             viewModel = profileViewModel,
                             onLogout = {
                                 showProfile = false
+                                showFriends = false
                                 authViewModel.logout()
                             },
                             onOpenFriends = { showFriends = true },
@@ -112,6 +174,10 @@ class MainActivity : ComponentActivity() {
                             onOpenCalendar = { showCalendar = true },
                             onOpenScoreTest = { showScoreTest = true },
                             onOpenProfile = { showProfile = true },
+                            onOpenCamera = {
+                                cameraUploadViewModel.reset()
+                                showCamera = true
+                            },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
@@ -120,16 +186,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // 앱으로 돌아올 때마다 저장된 미션 상태를 다시 읽는다
+    // 앱으로 돌아올 때 저장된 미션 상태를 다시 읽는다.
     override fun onResume() {
         super.onResume()
         missionViewModel.refresh()
+
         if (missionViewModel.uiState.value.status == MissionStatus.RUNNING) {
             showMission = true
         }
     }
 
-    // 앱이 이미 켜져 있을 때 알림을 누르면 여기로 들어온다
+    // 앱이 켜진 상태에서 알림을 누르면 호출된다.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -137,7 +204,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(MissionNotifier.EXTRA_OPEN_MISSION, false) == true) {
+        if (
+            intent?.getBooleanExtra(
+                MissionNotifier.EXTRA_OPEN_MISSION,
+                false
+            ) == true
+        ) {
             showMission = true
         }
     }

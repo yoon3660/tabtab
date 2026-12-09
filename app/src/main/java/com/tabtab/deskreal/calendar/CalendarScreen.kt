@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -36,6 +37,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.SubcomposeAsyncImage
 
 /** 캘린더 화면: 월 달력에 인증한 날을 표시하고, 날짜를 누르면 그날의 사진·점수를 보여 준다. */
 @Composable
@@ -45,7 +49,8 @@ fun CalendarScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-
+    // 들어올 때마다 새로 읽는다
+    LaunchedEffect(Unit) { viewModel.refresh() }
     BackHandler(onBack = onBack)
 
     Column(
@@ -70,7 +75,11 @@ fun CalendarScreen(
         )
 
         Spacer(Modifier.height(12.dp))
-        MonthSummary(records = state.records.values, isLoading = state.isLoading)
+        MonthSummary(
+            records = state.records.values,
+            isLoading = state.isLoading,
+            errorMessage = state.errorMessage
+        )
 
         Spacer(Modifier.height(16.dp))
         DayDetail(date = state.selectedDate, record = state.selectedRecord)
@@ -218,9 +227,14 @@ private fun DayCell(
 }
 
 @Composable
-private fun MonthSummary(records: Collection<CertificationRecord>, isLoading: Boolean) {
+private fun MonthSummary(
+    records: Collection<CertificationRecord>,
+    isLoading: Boolean,
+    errorMessage: String?
+) {
     val text = when {
         isLoading -> "불러오는 중..."
+        errorMessage != null -> errorMessage
         records.isEmpty() -> "이번 달 인증 기록이 없어요"
         else -> {
             val scores = records.mapNotNull { it.score }
@@ -265,20 +279,41 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
                 return@Column
             }
 
-            // TODO: 사진 업로드가 연결되면 record.photoUrl의 실제 사진 표시 (이미지 로딩 라이브러리 필요)
-            Box(
+            SubcomposeAsyncImage(
+                model = record.photoUrl,
+                contentDescription = "선택한 날짜의 책상 인증 사진",
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp)
+                    .height(240.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "인증 사진",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                loading = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                },
+                error = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (record.photoUrl.isNullOrBlank()) {
+                                "저장된 사진이 없어요"
+                            } else {
+                                "사진을 불러오지 못했어요"
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            )
             Spacer(Modifier.height(12.dp))
 
             Text(
@@ -287,7 +322,9 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = record.score?.let { "정리 점수  ${it}점" } ?: "정리 점수  계산 전",
+                text = record.score?.let {
+                    "사진 유사도  ${it}점 (실험)"
+                } ?: "사진 유사도  점수 없음",
                 style = MaterialTheme.typography.bodyLarge
             )
         }
