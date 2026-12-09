@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -131,7 +132,8 @@ fun FriendFeedScreen(
                         post = post,
                         like = state.likes[post.id],
                         isLiking = post.id in state.likingIds,
-                        onToggleLike = { viewModel.toggleLike(post.id) }
+                        onToggleLike = { viewModel.toggleLike(post.id) },
+                        onOpenLikers = { viewModel.openLikers(post.id) }
                     )
                 }
             }
@@ -144,6 +146,36 @@ fun FriendFeedScreen(
             Text("돌아가기")
         }
     }
+
+    state.likersDialog?.takeIf { isCurrentUser }?.let { dialog ->
+        LikersDialog(dialog = dialog, onDismiss = viewModel::closeLikers)
+    }
+}
+
+@Composable
+private fun LikersDialog(dialog: LikersDialogState, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+        title = { Text("하트 누른 친구") },
+        text = {
+            when {
+                dialog.isLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+
+                dialog.errorMessage != null -> Text(dialog.errorMessage)
+
+                dialog.likers.isEmpty() -> Text("아직 하트를 누른 친구가 없어요.")
+
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dialog.likers.forEach { liker ->
+                        Text("♥ ${liker.nickname}", style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -170,7 +202,8 @@ private fun FeedPostCard(
     post: FriendFeedPost,
     like: LikeState?,
     isLiking: Boolean,
-    onToggleLike: () -> Unit
+    onToggleLike: () -> Unit,
+    onOpenLikers: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -228,9 +261,25 @@ private fun FeedPostCard(
                         ?: "사진 유사도 점수 없음",
                     style = MaterialTheme.typography.bodyMedium
                 )
-                LikeButton(like = like, enabled = !isLiking, onClick = onToggleLike)
+                if (post.isMine) {
+                    MyLikeCount(like = like, onClick = onOpenLikers)
+                } else {
+                    LikeButton(like = like, enabled = !isLiking, onClick = onToggleLike)
+                }
             }
         }
+    }
+}
+
+/** 내 기록이 받은 하트. 누르면 누른 친구 목록 */
+@Composable
+private fun MyLikeCount(like: LikeState?, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(
+            text = "받은 하트 ♥" + (like?.let { " ${it.count}" } ?: ""),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }
 
