@@ -271,12 +271,12 @@ private fun FeedPostCard(
     }
 }
 
-/** 내 기록이 받은 하트. 누르면 누른 친구 목록 */
+/** 내 기록이 받은 하트 수. 누르면 누른 친구 목록 */
 @Composable
 private fun MyLikeCount(like: LikeState?, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
         Text(
-            text = "받은 하트 ♥" + (like?.let { " ${it.count}" } ?: ""),
+            text = "♥" + (like?.let { " ${it.count}" } ?: ""),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.error
         )
