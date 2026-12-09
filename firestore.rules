@@ -148,25 +148,68 @@ service cloud.firestore {
     }
 
     // ---------- records ----------
+    // 미션 시작 후 이 시간부터 찍으면 지각 (앱의 MISSION_DURATION_MILLIS와 같음)
+    function lateAfterMillis() {
+      return 5 * 60 * 1000;
+    }
+
+    // 본인 기록이거나, 친구의 공개 기록
+    function canReadRecord(data) {
+      return signedIn()
+        && (data.userId == request.auth.uid
+            || (data.isPublic == true && isFriendOf(data.userId)));
+    }
+
+    // 없어도 되는 필드: 있으면 타입·값 확인
+    function validOptionalRecordFields(data) {
+      return (!('isPublic' in data) || data.isPublic is bool)
+        && (!('caption' in data) || data.caption == null
+            || (data.caption is string && data.caption.size() <= 30))
+        && (!('isLate' in data)
+            || data.isLate == (data.takenAtMillis - data.missionStartedAt >= lateAfterMillis()));
+    }
+
     match /records/{recordId} {
-      // 본인 + 친구 (친구 피드)
-      allow read: if signedIn()
-        && (resource.data.userId == request.auth.uid || isFriendOf(resource.data.userId));
+      // 본인 + 친구(공개 기록만). 친구 피드 쿼리에는 isPublic == true 조건이 있어야 함
+      allow read: if canReadRecord(resource.data);
 
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasOnly(
-             ['userId', 'takenAtMillis', 'photoUrl', 'beforePhotoUrl', 'score', 'missionStartedAt'])
+             ['userId', 'takenAtMillis', 'photoUrl', 'beforePhotoUrl', 'score', 'missionStartedAt',
+              'isPublic', 'isLate', 'caption'])
         && request.resource.data.takenAtMillis is int
-        && request.resource.data.missionStartedAt is int;
+        && request.resource.data.missionStartedAt is int
+        && request.resource.data.takenAtMillis >= request.resource.data.missionStartedAt
+        && validOptionalRecordFields(request.resource.data);
 
-      // 사진 주소나 점수를 나중에 채우는 경우. userId는 못 바꿈
+      // 사진 주소, 점수, 공개 여부, 캡션만 나중에 바꿀 수 있음
       allow update: if isMe(resource.data.userId)
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.keys().hasOnly(
-             ['userId', 'takenAtMillis', 'photoUrl', 'beforePhotoUrl', 'score', 'missionStartedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['photoUrl', 'beforePhotoUrl', 'score', 'isPublic', 'caption'])
+        && validOptionalRecordFields(request.resource.data);
 
       allow delete: if isMe(resource.data.userId);
+
+      // ---------- records/{recordId}/likes/{uid} ----------
+      match /likes/{likerUid} {
+        function record() {
+          return get(/databases/$(database)/documents/records/$(recordId)).data;
+        }
+
+        // 기록을 볼 수 있는 사람만
+        allow read: if canReadRecord(record());
+
+        // 친구의 공개 기록에 내 uid로만 (내 기록 X). 두 번 눌러도 덮어쓰기라 오류 안 남
+        allow create, update: if isMe(likerUid)
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt is int
+          && record().userId != request.auth.uid
+          && canReadRecord(record());
+
+        // 하트 취소는 누른 사람만
+        allow delete: if isMe(likerUid);
+      }
     }
 
     // 위에 없는 경로는 전부 막음

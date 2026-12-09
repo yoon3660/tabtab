@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // 경로는 docs/DB_SCHEMA.md 참고
-// photos/{uid}/reference.jpg, photos/{uid}/{recordId}/before.jpg, after.jpg
+// photos/{uid}/reference.jpg (본인만), photos/{uid}/{recordId}/before.jpg, after.jpg (본인 + 친구 공개 기록)
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -15,9 +15,15 @@ service firebase.storage {
         /databases/(default)/documents/users/$(ownerUid)/friends/$(request.auth.uid));
     }
 
+    // 기록이 친구 공개(isPublic == true)인지 (Firestore 확인)
+    function isPublicRecord(ownerUid, recordId) {
+      let record = firestore.get(/databases/(default)/documents/records/$(recordId)).data;
+      return record.userId == ownerUid && record.isPublic == true;
+    }
+
     match /photos/{uid}/{allPaths=**} {
-      // 본인 + 친구 (친구 피드)
-      allow read: if signedIn() && (request.auth.uid == uid || isFriendOf(uid));
+      // 본인 (기준 사진 포함 전부)
+      allow read: if signedIn() && request.auth.uid == uid;
 
       // 본인만, 5MB 이하 이미지만
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -25,6 +31,11 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
 
       allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 기록 사진: 친구는 공개 기록 사진만
+    match /photos/{uid}/{recordId}/{fileName} {
+      allow read: if signedIn() && isFriendOf(uid) && isPublicRecord(uid, recordId);
     }
 
     // 위에 없는 경로는 전부 막음
