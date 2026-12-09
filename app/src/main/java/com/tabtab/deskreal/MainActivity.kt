@@ -30,6 +30,8 @@ import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
 import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionViewModel
+import com.tabtab.deskreal.feed.FriendFeedScreen
+import com.tabtab.deskreal.feed.FriendFeedViewModel
 import com.tabtab.deskreal.friend.FriendScreen
 import com.tabtab.deskreal.friend.FriendViewModel
 import com.tabtab.deskreal.profile.ProfileScreen
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val profileViewModel: ProfileViewModel by viewModels()
     private val friendViewModel: FriendViewModel by viewModels()
+    private val friendFeedViewModel: FriendFeedViewModel by viewModels()
     private val cameraUploadViewModel: CameraUploadViewModel by viewModels()
 
     // 임시 화면 전환. Navigation 도입 시 교체.
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private var showProfile by mutableStateOf(false)
     private var showFriends by mutableStateOf(false)
     private var showCamera by mutableStateOf(false)
+    private var showFriendFeed by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,6 +143,27 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
 
+                        // 프로필 또는 친구 피드에서 친구 관리로 진입한다.
+                        showFriends -> FriendScreen(
+                            viewModel = friendViewModel,
+                            onBack = { showFriends = false },
+                            modifier = Modifier.padding(innerPadding)
+                        )
+
+                        showFriendFeed -> {
+                            val uid = authState.currentUid
+
+                            if (uid != null) {
+                                FriendFeedScreen(
+                                    viewModel = friendFeedViewModel,
+                                    userId = uid,
+                                    onBack = { showFriendFeed = false },
+                                    onOpenFriends = { showFriends = true },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
+                            }
+                        }
+
                         showCalendar -> CalendarScreen(
                             viewModel = calendarViewModel,
                             onBack = { showCalendar = false },
@@ -150,18 +175,16 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
 
-                        // 친구 화면에서 돌아가면 프로필이 다시 보인다.
-                        showFriends -> FriendScreen(
-                            viewModel = friendViewModel,
-                            onBack = { showFriends = false },
-                            modifier = Modifier.padding(innerPadding)
-                        )
-
                         showProfile -> ProfileScreen(
                             viewModel = profileViewModel,
                             onLogout = {
                                 showProfile = false
+                                showFriendFeed = false
                                 showFriends = false
+
+                                friendFeedViewModel.clear()
+                                friendViewModel.clear()
+
                                 authViewModel.logout()
                             },
                             onOpenFriends = { showFriends = true },
@@ -178,6 +201,7 @@ class MainActivity : ComponentActivity() {
                                 cameraUploadViewModel.reset()
                                 showCamera = true
                             },
+                            onOpenFriendFeed = { showFriendFeed = true },
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
