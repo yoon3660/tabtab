@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
+import com.tabtab.deskreal.friend.LikeState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -117,9 +118,21 @@ fun FriendFeedScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    state.likeErrorMessage?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
                 items(state.posts, key = { it.id }) { post ->
-                    FeedPostCard(post)
+                    FeedPostCard(
+                        post = post,
+                        like = state.likes[post.id],
+                        isLiking = post.id in state.likingIds,
+                        onToggleLike = { viewModel.toggleLike(post.id) }
+                    )
                 }
             }
         }
@@ -153,7 +166,12 @@ private fun FeedMessage(
 }
 
 @Composable
-private fun FeedPostCard(post: FriendFeedPost) {
+private fun FeedPostCard(
+    post: FriendFeedPost,
+    like: LikeState?,
+    isLiking: Boolean,
+    onToggleLike: () -> Unit
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -200,12 +218,32 @@ private fun FeedPostCard(post: FriendFeedPost) {
                 Text(caption, style = MaterialTheme.typography.bodyLarge)
             }
 
-            Text(
-                text = post.score?.let { "사진 유사도 ${it}점 (실험)" }
-                    ?: "사진 유사도 점수 없음",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = post.score?.let { "사진 유사도 ${it}점 (실험)" }
+                        ?: "사진 유사도 점수 없음",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                LikeButton(like = like, enabled = !isLiking, onClick = onToggleLike)
+            }
         }
+    }
+}
+
+/** 하트 버튼. like가 null이면 아직 개수를 모르는 상태 */
+@Composable
+private fun LikeButton(like: LikeState?, enabled: Boolean, onClick: () -> Unit) {
+    val liked = like?.likedByMe == true
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(
+            text = (if (liked) "♥" else "♡") + (like?.let { " ${it.count}" } ?: ""),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
