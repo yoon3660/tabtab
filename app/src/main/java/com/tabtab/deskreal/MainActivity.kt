@@ -26,6 +26,8 @@ import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
 import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionViewModel
+import com.tabtab.deskreal.friend.FriendScreen
+import com.tabtab.deskreal.friend.FriendViewModel
 import com.tabtab.deskreal.profile.ProfileScreen
 import com.tabtab.deskreal.profile.ProfileViewModel
 import com.tabtab.deskreal.score.ScoreTestScreen
@@ -37,12 +39,14 @@ class MainActivity : ComponentActivity() {
     private val calendarViewModel: CalendarViewModel by viewModels()
     private val authViewModel: AuthViewModel by viewModels()
     private val profileViewModel: ProfileViewModel by viewModels()
+    private val friendViewModel: FriendViewModel by viewModels()
     private var showCalendar by mutableStateOf(false)
 
     // 임시 화면 전환. 팀에서 화면 이동 방식(Navigation)을 정하면 교체.
     private var showMission by mutableStateOf(false)
     private var showScoreTest by mutableStateOf(false)
     private var showProfile by mutableStateOf(false)
+    private var showFriends by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,12 +89,20 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
 
+                        // 친구 화면은 프로필에서 들어가므로 뒤로 가면 프로필로 돌아간다
+                        showFriends -> FriendScreen(
+                            viewModel = friendViewModel,
+                            onBack = { showFriends = false },
+                            modifier = Modifier.padding(innerPadding)
+                        )
+
                         showProfile -> ProfileScreen(
                             viewModel = profileViewModel,
                             onLogout = {
                                 showProfile = false
                                 authViewModel.logout()
                             },
+                            onOpenFriends = { showFriends = true },
                             onBack = { showProfile = false },
                             modifier = Modifier.padding(innerPadding)
                         )
