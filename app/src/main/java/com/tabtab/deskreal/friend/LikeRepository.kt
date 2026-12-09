@@ -35,6 +35,9 @@ interface LikeRepository {
     /** 여러 기록을 한 번에 (피드용). 실패한 기록은 결과에 없다. */
     suspend fun getLikeStates(recordIds: List<String>, uid: String): Map<String, LikeState>
 
+    /** 하트 개수만 (내 기록 확인용) */
+    suspend fun getLikeCount(recordId: String): Int
+
     /** 하트 누른 사람 목록 (먼저 누른 순). 기록 주인이 내 기록에서 확인할 때 쓴다. */
     suspend fun getLikers(recordId: String): List<Liker>
 
@@ -75,6 +78,9 @@ class FirebaseLikeRepository(
             }
         }.awaitAll().filterNotNull().toMap()
     }
+
+    override suspend fun getLikeCount(recordId: String): Int =
+        likes(recordId).count().get(AggregateSource.SERVER).await().count.toInt()
 
     override suspend fun getLikers(recordId: String): List<Liker> = coroutineScope {
         val uids = likes(recordId)
