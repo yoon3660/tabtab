@@ -264,7 +264,11 @@ private fun FeedPostCard(
                 if (post.isMine) {
                     MyLikeCount(like = like, onClick = onOpenLikers)
                 } else {
-                    LikeButton(like = like, enabled = !isLiking, onClick = onToggleLike)
+                    LikeButton(
+                        like = like,
+                        enabled = like != null && !isLiking,
+                        onClick = onToggleLike
+                    )
                 }
             }
         }

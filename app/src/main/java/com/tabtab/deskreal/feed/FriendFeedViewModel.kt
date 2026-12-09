@@ -108,6 +108,7 @@ class FriendFeedViewModel : ViewModel() {
     fun toggleLike(recordId: String) {
         val state = _uiState.value
         val uid = state.userId ?: return
+        if (state.likes[recordId] == null) return
         if (recordId in state.likingIds || !isCurrentRequest(uid, generation)) return
         // 내 기록에는 하트를 누를 수 없음 (규칙에서도 거부)
         if (state.posts.any { it.id == recordId && it.isMine }) return
