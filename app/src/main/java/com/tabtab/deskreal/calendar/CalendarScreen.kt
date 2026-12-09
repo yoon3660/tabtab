@@ -283,52 +283,41 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                 return@Column
             }
 
-            Box(modifier = Modifier.fillMaxWidth()) {
-                SubcomposeAsyncImage(
-                    model = record.photoUrl,
-                    contentDescription = "선택한 날짜의 책상 인증 사진",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(240.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    loading = {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    },
-                    error = {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (record.photoUrl.isNullOrBlank()) {
-                                    "저장된 사진이 없어요"
-                                } else {
-                                    "사진을 불러오지 못했어요"
-                                },
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+            SubcomposeAsyncImage(
+                model = record.photoUrl,
+                contentDescription = "선택한 날짜의 책상 인증 사진",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                loading = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp)
+                        )
                     }
-                )
-                // 공개 기록이면 사진 오른쪽 아래에 받은 하트 수
-                if (record.isPublic) {
-                    LikeBadge(
-                        count = likeCount,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                    )
+                },
+                error = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (record.photoUrl.isNullOrBlank()) {
+                                "저장된 사진이 없어요"
+                            } else {
+                                "사진을 불러오지 못했어요"
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-            }
+            )
             Spacer(Modifier.height(12.dp))
 
             record.caption?.let { caption ->
@@ -342,12 +331,26 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                 style = MaterialTheme.typography.bodyLarge
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = record.score?.let {
-                    "사진 유사도  ${it}점 (실험)"
-                } ?: "사진 유사도  점수 없음",
-                style = MaterialTheme.typography.bodyLarge
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = record.score?.let {
+                        "사진 유사도  ${it}점 (실험)"
+                    } ?: "사진 유사도  점수 없음",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                // 공개 기록이 받은 하트 수. 불러오는 중이면 -
+                if (record.isPublic) {
+                    Text(
+                        text = "♥ " + (likeCount?.toString() ?: "-"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
             if (!record.isPublic) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -358,20 +361,6 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
             }
         }
     }
-}
-
-/** 사진 위에 얹는 하트 수. count가 null이면 아직 불러오는 중 */
-@Composable
-private fun LikeBadge(count: Int?, modifier: Modifier = Modifier) {
-    Text(
-        text = "♥ " + (count?.toString() ?: "-"),
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.55f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        color = Color.White,
-        style = MaterialTheme.typography.labelLarge
-    )
 }
 
 private val dayFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
