@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -16,16 +17,22 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +45,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -49,9 +58,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tabtab.deskreal.score.loadBitmap
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
+import com.tabtab.deskreal.auth.await
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 @Composable
 fun CameraScreen(
@@ -63,6 +85,7 @@ fun CameraScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val (referenceGuide, retryReferenceGuide) = rememberReferencePhotoGuide()
 
     var photoPath by rememberSaveable {
         mutableStateOf<String?>(null)
@@ -216,6 +239,8 @@ fun CameraScreen(
                         photoPath = file.absolutePath
                         photoTakenAtMillis = takenAtMillis
                     },
+                    referenceGuide = referenceGuide,
+                    onRetryGuide = retryReferenceGuide,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -265,6 +290,8 @@ fun CameraScreen(
 @Composable
 private fun CameraCapture(
     onPhotoCaptured: (File, Long) -> Unit,
+    referenceGuide: ReferencePhotoGuideState,
+    onRetryGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -296,6 +323,12 @@ private fun CameraCapture(
     var cameraReady by remember { mutableStateOf(false) }
     var isCapturing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var guideEnabled by rememberSaveable(referenceGuide.ownerUid) {
+        mutableStateOf(true)
+    }
+    var guideAlpha by rememberSaveable(referenceGuide.ownerUid) {
+        mutableStateOf(0.35f)
+    }
 
     DisposableEffect(controller, lifecycleOwner, previewView) {
         active.set(true)
@@ -342,12 +375,109 @@ private fun CameraCapture(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        AndroidView(
-            factory = { previewView },
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-        )
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            val referenceBitmap = referenceGuide.bitmap
+            val referenceRatio = referenceBitmap?.let {
+                it.width.toFloat() / it.height.toFloat()
+            }
+
+            // 기준 사진 전체가 보이는 비율로 프레임을 맞춘다.
+            // 가이드를 꺼도 프레임 비율은 유지해 촬영 구도가 바뀌지 않게 한다.
+            val frameModifier = when {
+                referenceRatio == null || maxHeight.value <= 0f ->
+                    Modifier.fillMaxSize()
+
+                maxWidth.value / maxHeight.value > referenceRatio ->
+                    Modifier.fillMaxHeight().aspectRatio(referenceRatio)
+
+                else -> Modifier.fillMaxWidth().aspectRatio(referenceRatio)
+            }
+
+            Box(modifier = frameModifier.clipToBounds()) {
+                AndroidView(
+                    factory = { previewView },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // 화면 위에만 겹친다. takePicture()로 저장하는 JPEG에는 포함되지 않는다.
+                if (guideEnabled && referenceBitmap != null) {
+                    Image(
+                        bitmap = referenceBitmap.asImageBitmap(),
+                        contentDescription = "구도를 맞추기 위한 기준 사진 가이드",
+                        contentScale = ContentScale.Fit,
+                        alpha = guideAlpha,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        when {
+            referenceGuide.isLoading -> Text(
+                "기준 사진을 불러오는 중이에요.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            referenceGuide.bitmap != null -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("기준 사진 가이드")
+                    Switch(
+                        checked = guideEnabled,
+                        onCheckedChange = { guideEnabled = it },
+                        enabled = !isCapturing
+                    )
+                }
+
+                // 스위치를 꺼도 이 줄은 유지해 카메라 영역 높이가 바뀌지 않게 한다.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "진하기 ${(guideAlpha * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = guideAlpha,
+                        onValueChange = { guideAlpha = it },
+                        valueRange = 0.1f..0.7f,
+                        enabled = guideEnabled && !isCapturing,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            referenceGuide.errorMessage != null -> Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = referenceGuide.errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onRetryGuide, enabled = !isCapturing) {
+                    Text("다시 불러오기")
+                }
+            }
+
+            else -> Text(
+                "기준 사진을 등록하면 구도 가이드를 볼 수 있어요.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
 
         errorMessage?.let { message ->
             Text(
@@ -409,10 +539,108 @@ private fun CameraCapture(
                     errorMessage = "사진을 저장하지 못했어요. 다시 시도해 주세요."
                 }
             },
-            enabled = cameraReady && !isCapturing,
+            // 기준 사진 로딩 직후 프레임 비율이 바뀔 수 있으므로 로딩 중 촬영은 잠시 막는다.
+            enabled = cameraReady && !isCapturing && !referenceGuide.isLoading,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (isCapturing) "촬영 중…" else "사진 촬영")
+            Text(
+                when {
+                    isCapturing -> "촬영 중…"
+                    referenceGuide.isLoading -> "기준 사진 불러오는 중…"
+                    else -> "사진 촬영"
+                }
+            )
         }
     }
+}
+
+private data class ReferencePhotoGuideState(
+    val ownerUid: String? = null,
+    val bitmap: Bitmap? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
+)
+
+/**
+ * 카메라 화면에 들어올 때 현재 계정의 기준 사진을 새로 읽는다.
+ * 화면 종료·계정 변경 시 진행 중인 로딩을 취소하고 이전 계정 사진을 숨긴다.
+ */
+@Composable
+private fun rememberReferencePhotoGuide(): Pair<ReferencePhotoGuideState, () -> Unit> {
+    val auth = remember { FirebaseAuth.getInstance() }
+    var uid by remember(auth) { mutableStateOf(auth.currentUser?.uid) }
+    var retryCount by remember { mutableStateOf(0) }
+    var state by remember { mutableStateOf(ReferencePhotoGuideState()) }
+
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            uid = firebaseAuth.currentUser?.uid
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(uid, retryCount) {
+        val requestUid = uid
+        if (requestUid == null) {
+            state = ReferencePhotoGuideState(errorMessage = "기준 사진을 보려면 로그인해 주세요.")
+            return@LaunchedEffect
+        }
+        state = ReferencePhotoGuideState(ownerUid = requestUid, isLoading = true)
+
+        try {
+            val bitmap = withTimeout(8_000L) {
+                val url = FirebaseFirestore.getInstance()
+                    .collection("users")
+                    .document(requestUid)
+                    .get()
+                    .await()
+                    .getString("referencePhotoUrl")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: return@withTimeout null
+
+                // 기준 사진도 점수 계산에서 사용하는 최대 5MB 범위로 읽는다.
+                val bytes = FirebaseStorage.getInstance()
+                    .getReferenceFromUrl(url)
+                    .getBytes(5L * 1024L * 1024L)
+                    .await()
+
+                withContext(Dispatchers.Default) {
+                    val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        val longSide = max(info.size.width, info.size.height)
+                        decoder.setTargetSampleSize(max(1, longSide / 1024))
+                    }
+                }
+            }
+
+            currentCoroutineContext().ensureActive()
+            if (auth.currentUser?.uid == requestUid) {
+                state = ReferencePhotoGuideState(ownerUid = requestUid, bitmap = bitmap)
+            }
+        } catch (exception: TimeoutCancellationException) {
+            if (auth.currentUser?.uid == requestUid) {
+                state = ReferencePhotoGuideState(
+                    ownerUid = requestUid,
+                    errorMessage = "기준 사진 로딩이 지연되고 있어요. 가이드 없이도 촬영할 수 있어요."
+                )
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (auth.currentUser?.uid == requestUid) {
+                state = ReferencePhotoGuideState(
+                    ownerUid = requestUid,
+                    errorMessage = "기준 사진을 불러오지 못했어요. 가이드 없이도 촬영할 수 있어요."
+                )
+            }
+        }
+    }
+
+    // 계정 변경 직후 새 로딩이 시작되기 전에도 이전 계정 사진은 표시하지 않는다.
+    val visibleState = if (state.ownerUid == uid) state else {
+        ReferencePhotoGuideState(ownerUid = uid, isLoading = uid != null)
+    }
+    return visibleState to { retryCount++ }
 }
