@@ -15,7 +15,9 @@ data class FriendFeedPost(
     val nickname: String,
     val takenAtMillis: Long,
     val photoUrl: String?,
-    val score: Int?
+    val score: Int?,
+    val caption: String? = null,
+    val isLate: Boolean = false
 )
 
 data class FriendFeedResult(
@@ -46,9 +48,12 @@ class FriendFeedRepository(
                         ?.takeIf { it.isNotBlank() }
                         ?: "친구"
 
-                    // 작성자 UID로 범위를 좁혀 친구의 기록만 조회한다.
+                    // 작성자 UID로 범위를 좁혀 친구의 공개 기록만 조회한다.
+                    // isPublic 조건은 꼭 필요하다. 규칙은 필터가 아니라서 조건이 없으면 쿼리 전체가 거부된다.
+                    // 색인: userId 오름차순, isPublic 오름차순, takenAtMillis 내림차순 (firestore.indexes.json)
                     db.collection("records")
                         .whereEqualTo("userId", friend.id)
+                        .whereEqualTo("isPublic", true)
                         .orderBy("takenAtMillis", Query.Direction.DESCENDING)
                         .limit(FEED_LIMIT.toLong())
                         .get()
@@ -64,7 +69,10 @@ class FriendFeedRepository(
                                 nickname = nickname,
                                 takenAtMillis = takenAt,
                                 photoUrl = record.getString("photoUrl"),
-                                score = record.getLong("score")?.toInt()
+                                score = record.getLong("score")?.toInt(),
+                                caption = record.getString("caption")
+                                    ?.takeIf { it.isNotBlank() },
+                                isLate = record.getBoolean("isLate") == true
                             )
                         }
                 }

@@ -27,10 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
-/** 미션 화면: 5분 타이머와 미션 상태 표시 */
+/** 미션 화면: 오늘의 인증 상태 표시. 평소에는 "지금 인증하기", 알림이 온 뒤 5분 동안은 타이머. */
 @Composable
 fun MissionScreen(
     viewModel: MissionViewModel,
@@ -50,29 +51,51 @@ fun MissionScreen(
     ) {
         Text(
             text = when (state.status) {
-                MissionStatus.READY -> "미션을 시작해 주세요"
+                MissionStatus.READY -> "지금의 책상을 남겨보세요"
                 MissionStatus.RUNNING -> "책상 사진을 인증해 주세요"
-                MissionStatus.COMPLETED -> "미션 완료!"
-                MissionStatus.TIMED_OUT -> "시간 초과"
+                MissionStatus.COMPLETED -> "오늘 인증 완료!"
+                MissionStatus.TIMED_OUT -> "5분이 지났어요"
             },
             style = MaterialTheme.typography.titleLarge
         )
         Spacer(Modifier.height(16.dp))
-        Text(
-            text = formatTime(state.remainingMillis),
-            style = MaterialTheme.typography.displayLarge
-        )
+
+        if (state.status == MissionStatus.RUNNING) {
+            // 타이머는 알림이 온 뒤 5분 동안만 보여 준다
+            Text(
+                text = formatTime(state.remainingMillis),
+                style = MaterialTheme.typography.displayLarge
+            )
+        } else {
+            Text(
+                text = when (state.status) {
+                    MissionStatus.READY ->
+                        "알림이 오기 전에도 인증할 수 있어요.\n알림이 오면 5분 타이머가 시작돼요."
+
+                    MissionStatus.TIMED_OUT ->
+                        "오늘 23:59까지는 늦게 인증으로 남길 수 있어요."
+
+                    else ->
+                        if (state.completedLate) "늦게 인증으로 기록했어요."
+                        else "오늘의 책상을 남겼어요."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
         Spacer(Modifier.height(32.dp))
 
         when (state.status) {
-            MissionStatus.READY ->
-                Button(onClick = viewModel::start) { Text("미션 시작") }
+            // 알림 전(평소)과 5분이 지난 뒤에도 인증할 수 있다
+            MissionStatus.READY, MissionStatus.TIMED_OUT ->
+                Button(onClick = onOpenCamera) { Text("지금 인증하기") }
 
             MissionStatus.RUNNING ->
                 Button(onClick = onOpenCamera) { Text("인증 사진 촬영") }
 
-            MissionStatus.COMPLETED, MissionStatus.TIMED_OUT ->
-                OutlinedButton(onClick = viewModel::reset) { Text("다시 하기") }
+            MissionStatus.COMPLETED ->
+                OutlinedButton(onClick = viewModel::reset) { Text("다시 하기 (테스트)") }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -143,7 +166,11 @@ fun ChallengeTestScreen(
         Spacer(Modifier.height(32.dp))
 
         Button(onClick = {
-            withNotificationPermission { MissionNotifier.showMissionNotification(context) }
+            withNotificationPermission {
+                val sent = MissionNotifier.showMissionNotification(context)
+                testMessage = if (sent) null else
+                    "오늘은 이미 인증해서 알림이 오지 않아요. 미션 화면의 \"다시 하기\"를 누르면 다시 테스트할 수 있어요."
+            }
         }) { Text("테스트 알림 바로 보내기") }
 
         Spacer(Modifier.height(12.dp))
