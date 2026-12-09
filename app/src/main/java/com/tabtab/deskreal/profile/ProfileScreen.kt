@@ -38,6 +38,7 @@ import java.time.format.DateTimeFormatter
 fun ProfileScreen(
     viewModel: ProfileViewModel,
     onLogout: () -> Unit,
+    onOpenFriends: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -110,6 +111,10 @@ fun ProfileScreen(
         }
 
         Spacer(Modifier.height(32.dp))
+        OutlinedButton(onClick = onOpenFriends, modifier = Modifier.fillMaxWidth()) {
+            Text("친구")
+        }
+        Spacer(Modifier.height(8.dp))
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
             Text("로그아웃")
         }
@@ -150,7 +155,7 @@ private fun NicknameEditor(
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text("닉네임") },
+            label = { Text("닉네임 (2~12자)") },
             singleLine = true,
             enabled = !isSaving,
             isError = error != null,
