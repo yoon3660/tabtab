@@ -57,15 +57,22 @@ class CameraUploadRepository(
         photo: UploadedPhoto,
         takenAtMillis: Long,
         missionStartedAt: Long,
-        score: Int? = null
+        score: Int? = null,
+        isPublic: Boolean = false,
+        isLate: Boolean = false,
+        caption: String? = null
     ) {
+        // 필드는 docs/DB_SCHEMA.md 기준. isPublic·isLate·caption은 #19의 규칙이 배포돼 있어야 저장된다.
         val data = mapOf<String, Any?>(
             "userId" to photo.userId,
             "takenAtMillis" to takenAtMillis,
             "photoUrl" to photo.photoUrl,
             "beforePhotoUrl" to null,
             "score" to score,
-            "missionStartedAt" to missionStartedAt
+            "missionStartedAt" to missionStartedAt,
+            "isPublic" to isPublic,
+            "isLate" to isLate,
+            "caption" to caption
         )
 
         db.collection("records")

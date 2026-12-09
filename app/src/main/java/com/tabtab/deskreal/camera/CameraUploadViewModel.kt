@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
-import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +16,9 @@ import com.tabtab.deskreal.score.CertificationScoreService
 data class SavedCertification(
     val photo: UploadedPhoto,
     val missionStartedAt: Long,
-    val submittedAtMillis: Long
+    val submittedAtMillis: Long,
+    // 미션 시작 5분 뒤 이후에 찍은 사진인지 (늦게 인증)
+    val isLate: Boolean = false
 )
 
 data class CameraUploadUiState(
@@ -48,8 +49,28 @@ class CameraUploadViewModel(
 
     private var pendingUpload: PendingUpload? = null
 
-    fun upload(uri: Uri, takenAtMillis: Long) {
+    /**
+     * 인증 사진을 올리고 기록을 저장한다.
+     *
+     * @param shownScore 제출 전 비교 화면에서 사용자에게 보여 준 점수. 그대로 저장한다.
+     *                   null이면(비교 화면에서 계산하지 못했으면) 여기서 다시 계산해 본다.
+     * @param caption 피드 캡션. 비어 있으면 저장하지 않는다.
+     * @param isPublic 친구 피드에 올릴지. false여도 기록은 저장되고 캘린더에 나온다.
+     */
+    fun upload(
+        uri: Uri,
+        takenAtMillis: Long,
+        shownScore: Int? = null,
+        caption: String? = null,
+        isPublic: Boolean = false
+    ) {
         if (_uiState.value.isUploading) return
+
+        val cleanCaption = caption
+            ?.replace("\n", " ")
+            ?.trim()
+            ?.take(CAPTION_MAX_LENGTH)
+            ?.takeIf { it.isNotEmpty() }
 
         val uid = auth.currentUser?.uid
 
@@ -60,21 +81,14 @@ class CameraUploadViewModel(
             return
         }
 
-        val mission = MissionStore.load(context)
+        // 알림 전(평소), 알림 후 5분 안, 5분이 지난 뒤(늦게 인증) 모두 낼 수 있다.
+        // 오늘 이미 인증했거나 날짜가 바뀐 사진만 막는다.
+        val certification = MissionStore.checkCertification(context, takenAtMillis)
+        val missionStartedAt = certification.missionStartedAt
 
-        if (mission == null || mission.status != MissionStatus.RUNNING) {
+        if (missionStartedAt == null) {
             _uiState.value = CameraUploadUiState(
-                errorMessage = "진행 중인 미션이 없어요. 테스트 알림을 먼저 보내 주세요."
-            )
-            return
-        }
-
-        if (
-            takenAtMillis < mission.startedAt ||
-            takenAtMillis >= mission.deadline
-        ) {
-            _uiState.value = CameraUploadUiState(
-                errorMessage = "현재 미션 시간 안에 촬영한 사진이 필요해요. 다시 촬영해 주세요."
+                errorMessage = certification.errorMessage
             )
             return
         }
@@ -85,14 +99,14 @@ class CameraUploadViewModel(
             previous != null &&
             previous.uid == uid &&
             previous.uri == uri &&
-            previous.missionStartedAt == mission.startedAt
+            previous.missionStartedAt == missionStartedAt
         ) {
             previous
         } else {
             PendingUpload(
                 uid = uid,
                 uri = uri,
-                missionStartedAt = mission.startedAt,
+                missionStartedAt = missionStartedAt,
                 recordId = repository.createRecordId()
             ).also {
                 pendingUpload = it
@@ -109,7 +123,7 @@ class CameraUploadViewModel(
                     uri = uri
                 )
 
-                val score = scoreService.calculateOrNull(
+                val score = shownScore ?: scoreService.calculateOrNull(
                     context = context,
                     uid = uid,
                     photoUri = uri
@@ -119,24 +133,26 @@ class CameraUploadViewModel(
                     "로그인 계정이 변경됐어요."
                 }
 
-                val currentMission = MissionStore.load(context)
                 val submittedAtMillis = System.currentTimeMillis()
 
-                // 업로드가 끝난 뒤에도 같은 미션이고 시간이 남아 있어야 한다.
-                check(
-                    currentMission != null &&
-                            currentMission.startedAt == mission.startedAt &&
-                            currentMission.status == MissionStatus.RUNNING &&
-                            submittedAtMillis < mission.deadline
-                ) {
-                    "인증 시간이 끝났거나 미션이 변경됐어요."
+                // 업로드하는 사이에 날짜가 바뀌었거나 이미 인증을 마쳤으면 저장하지 않는다.
+                val recheck = MissionStore.checkCertification(
+                    context,
+                    takenAtMillis,
+                    submittedAtMillis
+                )
+                check(recheck.missionStartedAt == missionStartedAt) {
+                    recheck.errorMessage ?: "미션이 변경됐어요. 다시 촬영해 주세요."
                 }
 
                 repository.saveRecord(
                     photo = photo,
                     takenAtMillis = takenAtMillis,
-                    missionStartedAt = mission.startedAt,
-                    score = score
+                    missionStartedAt = missionStartedAt,
+                    score = score,
+                    isPublic = isPublic,
+                    isLate = recheck.isLate,
+                    caption = cleanCaption
                 )
 
                 // 저장 중 계정이 바뀌었으면 이전 계정 결과를 표시하지 않는다.
@@ -144,8 +160,9 @@ class CameraUploadViewModel(
                     CameraUploadUiState(
                         savedCertification = SavedCertification(
                             photo = photo,
-                            missionStartedAt = mission.startedAt,
-                            submittedAtMillis = submittedAtMillis
+                            missionStartedAt = missionStartedAt,
+                            submittedAtMillis = submittedAtMillis,
+                            isLate = recheck.isLate
                         )
                     )
                 } else {
