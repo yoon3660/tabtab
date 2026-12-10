@@ -186,7 +186,7 @@ private fun ForestSignedIn(
     Scaffold(
         containerColor=if(page=="camera") Color.Black else ForestPalette.Background,
         topBar={ if(root) ForestTopBar(home.profile?.nickname.orEmpty(),onProfile={page="profile"},
-            onLogoLongPress={page="devtools"}) },
+            onLogoLongPress={page="scoretest"}) },
         bottomBar={ if(root) ForestBottomBar(tab,home.pendingRequests>0) { tab=it; popup=false } }
     ) { padding ->
         val modifier=Modifier.padding(padding)
@@ -208,8 +208,7 @@ private fun ForestSignedIn(
             )
             "friends" -> FriendScreen(friendViewModel,onBack={page=friendsReturnTo},modifier=modifier)
             // 개발·시연용 메뉴: 홈 위쪽의 "DeskReal" 글자를 길게 누르면 열린다.
-            "devtools" -> DevToolsScreen(missionViewModel,onOpenScoreTest={page="scoretest"},onBack={page=null},modifier=modifier)
-            "scoretest" -> ScoreTestScreen(onBack={page="devtools"},modifier=modifier)
+            "scoretest" -> ScoreTestScreen(onBack={page="null"},modifier=modifier)
             else -> when(tab) {
                 "history" -> CalendarScreen(calendarViewModel,onBack={tab="home"},modifier=modifier,embedded=true)
                 "friends" -> FriendFeedScreen(friendFeedViewModel,uid,onBack={tab="home"},onOpenFriends={friendsReturnTo=null;page="friends"},
