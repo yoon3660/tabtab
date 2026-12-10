@@ -11,6 +11,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.tabtab.deskreal.MainActivity
+import com.tabtab.deskreal.R
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** 정리 미션 알림을 만들고 보내는 곳. */
 object MissionNotifier {
@@ -19,16 +23,24 @@ object MissionNotifier {
     const val EXTRA_OPEN_MISSION = "open_mission"
 
     private const val CHANNEL_ID = "mission"
+
+    private val _missionStarted = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+
+    /**
+     * 알림이 도착해 미션이 시작될 때마다 시작 시각을 내보낸다.
+     * 앱이 켜져 있을 때 화면을 바로 갱신하고 팝업을 띄우는 데 쓴다.
+     */
+    val missionStarted: SharedFlow<Long> = _missionStarted.asSharedFlow()
     private const val NOTIFICATION_ID = 1001
 
     /** 앱 시작 시 한 번 호출. 여러 번 불러도 문제 없음. */
     fun createChannel(context: Context) {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "정리 미션",
+            "책상 인증",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "무작위 시간에 도착하는 정리 미션 알림"
+            description = "무작위 시간에 도착하는 책상 사진 인증 알림"
         }
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(channel)
@@ -76,9 +88,9 @@ object MissionNotifier {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info) // TODO: 앱 전용 알림 아이콘으로 교체
-            .setContentTitle("지금 책상을 정리할 시간!")
-            .setContentText("5분 안에 정리하고 인증 사진을 찍어 주세요.")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("지금, DeskReal!")
+            .setContentText("지금의 책상을 5분 안에 담아주세요.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
@@ -92,6 +104,7 @@ object MissionNotifier {
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        _missionStarted.tryEmit(startedAt)
         return true
     }
 

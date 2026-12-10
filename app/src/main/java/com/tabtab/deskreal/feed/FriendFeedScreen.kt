@@ -2,38 +2,37 @@ package com.tabtab.deskreal.feed
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.tabtab.deskreal.friend.Friend
 import com.tabtab.deskreal.friend.LikeState
+import com.tabtab.deskreal.ui.forest.ForestIcon
+import com.tabtab.deskreal.ui.forest.ForestPalette
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -45,262 +44,216 @@ fun FriendFeedScreen(
     userId: String,
     onBack: () -> Unit,
     onOpenFriends: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    friends: List<Friend> = emptyList(),
+    embedded: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsState()
-
-    DisposableEffect(viewModel, userId) {
-        onDispose { viewModel.clear() }
-    }
+    var selectedFriend by rememberSaveable(userId) { mutableStateOf<String?>(null) }
+    DisposableEffect(viewModel, userId) { onDispose { viewModel.clear() } }
     LaunchedEffect(viewModel, userId) { viewModel.load(userId) }
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = !embedded, onBack = onBack)
 
     val isCurrentUser = state.userId == userId
     val isLoading = !isCurrentUser || state.isLoading
     val errorMessage = state.errorMessage.takeIf { isCurrentUser }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("친구 피드", style = MaterialTheme.typography.headlineSmall)
-            Row {
-                TextButton(onClick = onOpenFriends) { Text("친구 관리") }
-                TextButton(
-                    onClick = { viewModel.load(userId) },
-                    enabled = !isLoading
-                ) {
-                    Text("새로고침")
-                }
-            }
-        }
-
-        when {
-            isLoading -> Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-
-            errorMessage != null -> FeedMessage(
-                text = errorMessage,
-                modifier = Modifier.weight(1f),
-                actionLabel = "다시 시도",
-                onAction = { viewModel.load(userId) }
-            )
-
-            state.friendCount == 0 -> FeedMessage(
-                text = "친구를 추가하면 인증 사진을 볼 수 있어요.",
-                modifier = Modifier.weight(1f),
-                actionLabel = "친구 추가",
-                onAction = onOpenFriends
-            )
-
-            state.posts.isEmpty() -> FeedMessage(
-                text = "친구가 아직 인증 사진을 올리지 않았어요.",
-                modifier = Modifier.weight(1f)
-            )
-
-            else -> LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
-                    Text(
-                        "친구들의 최근 인증 사진 ${state.posts.size}개",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    state.likeErrorMessage?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-                items(state.posts, key = { it.id }) { post ->
-                    FeedPostCard(
-                        post = post,
-                        like = state.likes[post.id],
-                        isLiking = post.id in state.likingIds,
-                        onToggleLike = { viewModel.toggleLike(post.id) },
-                        onOpenLikers = { viewModel.openLikers(post.id) }
-                    )
-                }
-            }
-        }
-
-        TextButton(
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text("돌아가기")
+    val posts = if (isCurrentUser) state.posts else emptyList()
+    // 목록에는 사진이 없는 친구도 포함한다. 게시물에는 최신 닉네임을 우선 사용한다.
+    val profiles = friends.map { friend -> friend.friendUid to
+        (posts.firstOrNull { it.userId == friend.friendUid }?.nickname ?: friend.nickname) }
+        .plus(posts.filterNot { it.isMine }.map { it.userId to it.nickname }).distinctBy { it.first }
+    LaunchedEffect(profiles.map { it.first }, isLoading) {
+        if (!isLoading && selectedFriend != null && profiles.none { it.first == selectedFriend }) {
+            selectedFriend = null
         }
     }
+    val visiblePosts = posts.filter { selectedFriend == null || it.userId == selectedFriend }
 
-    state.likersDialog?.takeIf { isCurrentUser }?.let { dialog ->
-        LikersDialog(dialog = dialog, onDismiss = viewModel::closeLikers)
+    Column(modifier.fillMaxSize().background(ForestPalette.Background)
+        .padding(horizontal = 24.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("친구 피드", Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                color = ForestPalette.Ink, letterSpacing = (-1).sp)
+            TextButton(onClick = onOpenFriends, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                ForestIcon("friends", Modifier.size(17.dp), ForestPalette.Green)
+                Spacer(Modifier.width(5.dp))
+                Text("친구 관리", fontSize = 12.sp)
+            }
+        }
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp)) {
+            item { FriendFilter("전체", selectedFriend == null, all = true) { selectedFriend = null } }
+            items(profiles, key = { it.first }) { (uid, nickname) ->
+                FriendFilter(nickname, selectedFriend == uid) { selectedFriend = uid }
+            }
+        }
+        HorizontalDivider(color = ForestPalette.Line)
+        when {
+            isLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(28.dp), color = ForestPalette.Green, strokeWidth = 2.dp)
+            }
+            errorMessage != null -> FeedMessage(errorMessage, Modifier.weight(1f), "다시 시도") {
+                viewModel.load(userId)
+            }
+            visiblePosts.isEmpty() -> FeedMessage(
+                text = if (selectedFriend != null) "아직 공개한 사진이 없어요."
+                    else "친구와 오늘의 책상을 함께 나눠요.",
+                modifier = Modifier.weight(1f),
+                actionLabel = if (selectedFriend == null) "친구 찾기" else null,
+                onAction = if (selectedFriend == null) onOpenFriends else null)
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)) {
+                state.likeErrorMessage?.let { message -> item {
+                    Text(message, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                } }
+                items(visiblePosts, key = { it.id }) { post ->
+                    FeedPostCard(post, state.likes[post.id], post.id in state.likingIds,
+                        onToggleLike = { viewModel.toggleLike(post.id) },
+                        onOpenLikers = { viewModel.openLikers(post.id) })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            if (!embedded) TextButton(onClick = onBack) { Text("돌아가기") }
+            TextButton(onClick = { viewModel.load(userId) }, enabled = !isLoading) { Text("새로고침") }
+        }
+    }
+    state.likersDialog?.takeIf { isCurrentUser }?.let {
+        LikersDialog(it, viewModel::closeLikers)
+    }
+}
+
+@Composable
+private fun FriendFilter(nickname: String, isSelected: Boolean, all: Boolean = false, onClick: () -> Unit) {
+    Column(Modifier.width(56.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+        .padding(vertical = 3.dp).semantics {
+            contentDescription = if (all) "전체 피드" else "${nickname}님의 피드"
+            selected = isSelected
+        }, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(48.dp).border(if (isSelected) 2.dp else 1.dp,
+            if (isSelected) ForestPalette.Green else ForestPalette.Line, CircleShape)
+            .padding(4.dp).clip(CircleShape).background(ForestPalette.Soft), contentAlignment = Alignment.Center) {
+            if (all) ForestIcon("friends", Modifier.size(21.dp), ForestPalette.Green)
+            else Text(nickname.take(1).ifEmpty { "친" }, fontWeight = FontWeight.SemiBold,
+                color = ForestPalette.Green, fontSize = 17.sp)
+        }
+        Text(nickname, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, color = if (isSelected) ForestPalette.Green else ForestPalette.Muted,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+@Composable
+private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boolean,
+    onToggleLike: () -> Unit, onOpenLikers: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .border(1.dp, ForestPalette.Line, RoundedCornerShape(20.dp))) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(35.dp).clip(CircleShape).background(ForestPalette.Soft),
+                contentAlignment = Alignment.Center) {
+                Text(post.nickname.take(1).ifEmpty { "친" }, color = ForestPalette.Green,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(post.nickname, style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold, color = ForestPalette.Ink,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (post.isMine) Text("나", style = MaterialTheme.typography.labelSmall,
+                        color = ForestPalette.Muted)
+                }
+                Text(Instant.ofEpochMilli(post.takenAtMillis).atZone(ZoneId.systemDefault())
+                    .format(feedTimeFormatter), style = MaterialTheme.typography.labelSmall,
+                    color = ForestPalette.Muted)
+            }
+        }
+        SubcomposeAsyncImage(model = post.photoUrl,
+            contentDescription = "${post.nickname}님의 책상 인증 사진", contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(ForestPalette.Panel),
+            loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(25.dp), color = ForestPalette.Green, strokeWidth = 2.dp)
+            } },
+            error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (post.photoUrl.isNullOrBlank()) "저장된 사진이 없어요" else "사진을 불러오지 못했어요",
+                    color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
+            } })
+        post.caption?.takeIf { it.isNotBlank() }?.let {
+            Text(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                style = MaterialTheme.typography.bodyMedium, color = ForestPalette.Ink)
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 3.dp, bottom = 5.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // 조회 중에는 버튼을 잠가 늦게 도착한 조회가 클릭 결과를 덮지 않도록 한다.
+            val liked = like?.likedByMe == true
+            TextButton(onClick = if (post.isMine) onOpenLikers else onToggleLike,
+                enabled = if (post.isMine) like != null else like != null && !isLiking,
+                modifier = Modifier.semantics {
+                    contentDescription = if (post.isMine) "하트 누른 친구 보기"
+                        else if (liked) "하트 취소" else "하트 보내기"
+                }) {
+                Text(if (liked || post.isMine) "♥" else "♡", fontSize = 22.sp,
+                    color = if (liked || post.isMine) ForestPalette.Green else ForestPalette.Muted)
+                Spacer(Modifier.width(5.dp))
+                Text(like?.count?.toString() ?: "…", fontSize = 13.sp, color = ForestPalette.Muted)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (post.isLate) Text("늦게 인증", Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(ForestPalette.Soft).padding(horizontal = 7.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall, color = ForestPalette.Muted)
+                post.score?.let { Text("${it}점", color = ForestPalette.Green,
+                    fontWeight = FontWeight.Bold, fontSize = 19.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedMessage(text: String, modifier: Modifier = Modifier,
+    actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+        ForestIcon("friends", Modifier.size(32.dp), ForestPalette.Muted)
+        Text(text, color = ForestPalette.Muted, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium)
+        if (actionLabel != null && onAction != null) Button(onClick = onAction,
+            shape = RoundedCornerShape(12.dp)) { Text(actionLabel) }
     }
 }
 
 @Composable
 private fun LikersDialog(dialog: LikersDialogState, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    AlertDialog(onDismissRequest = onDismiss, containerColor = ForestPalette.Background,
+        title = { Text("하트 누른 친구", color = ForestPalette.Ink) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
-        title = { Text("하트 누른 친구") },
         text = {
             when {
                 dialog.isLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    CircularProgressIndicator(Modifier.size(26.dp), color = ForestPalette.Green, strokeWidth = 2.dp)
                 }
-
-                dialog.errorMessage != null -> Text(dialog.errorMessage)
-
-                dialog.likers.isEmpty() -> Text("아직 하트를 누른 친구가 없어요.")
-
-                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                dialog.errorMessage != null -> Text(dialog.errorMessage, color = ForestPalette.Muted)
+                dialog.likers.isEmpty() -> Text("아직 하트를 누른 친구가 없어요.", color = ForestPalette.Muted)
+                else -> Column(Modifier.fillMaxWidth().heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     dialog.likers.forEach { liker ->
-                        Text("♥ ${liker.nickname}", style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        }
-    )
-}
-
-@Composable
-private fun FeedMessage(
-    text: String,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-    ) {
-        Text(text, textAlign = TextAlign.Center)
-        if (actionLabel != null && onAction != null) {
-            Button(onClick = onAction) { Text(actionLabel) }
-        }
-    }
-}
-
-@Composable
-private fun FeedPostCard(
-    post: FriendFeedPost,
-    like: LikeState?,
-    isLiking: Boolean,
-    onToggleLike: () -> Unit,
-    onOpenLikers: () -> Unit
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(post.nickname, style = MaterialTheme.typography.titleMedium)
-            Text(
-                Instant.ofEpochMilli(post.takenAtMillis)
-                    .atZone(ZoneId.systemDefault())
-                    .format(feedTimeFormatter) + if (post.isLate) " · 늦게 인증" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            val imageModifier = Modifier.fillMaxWidth()
-                .height(240.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-
-            if (post.photoUrl.isNullOrBlank()) {
-                Box(imageModifier, contentAlignment = Alignment.Center) {
-                    Text("저장된 사진이 없어요")
-                }
-            } else {
-                SubcomposeAsyncImage(
-                    model = post.photoUrl,
-                    contentDescription = "${post.nickname}님의 책상 인증 사진",
-                    contentScale = ContentScale.Fit,
-                    modifier = imageModifier,
-                    loading = {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(28.dp))
-                        }
-                    },
-                    error = {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("사진을 불러오지 못했어요")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(ForestPalette.Soft),
+                                contentAlignment = Alignment.Center) {
+                                Text(liker.nickname.take(1).ifEmpty { "친" }, color = ForestPalette.Green)
+                            }
+                            Text(liker.nickname, color = ForestPalette.Ink)
                         }
                     }
-                )
-            }
-
-            post.caption?.let { caption ->
-                Text(caption, style = MaterialTheme.typography.bodyLarge)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = post.score?.let { "사진 유사도 ${it}점 (실험)" }
-                        ?: "사진 유사도 점수 없음",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (post.isMine) {
-                    MyLikeCount(like = like, onClick = onOpenLikers)
-                } else {
-                    LikeButton(
-                        like = like,
-                        enabled = like != null && !isLiking,
-                        onClick = onToggleLike
-                    )
                 }
             }
-        }
-    }
+        })
 }
 
-/** 내 기록이 받은 하트 수. 누르면 누른 친구 목록 */
-@Composable
-private fun MyLikeCount(like: LikeState?, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Text(
-            text = "♥" + (like?.let { " ${it.count}" } ?: ""),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.error
-        )
-    }
-}
-
-/** 하트 버튼. like가 null이면 아직 개수를 모르는 상태 */
-@Composable
-private fun LikeButton(like: LikeState?, enabled: Boolean, onClick: () -> Unit) {
-    val liked = like?.likedByMe == true
-    TextButton(onClick = onClick, enabled = enabled) {
-        Text(
-            text = (if (liked) "♥" else "♡") + (like?.let { " ${it.count}" } ?: ""),
-            style = MaterialTheme.typography.titleMedium,
-            color = if (liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-private val feedTimeFormatter = DateTimeFormatter.ofPattern(
-    "M월 d일 HH:mm",
-    Locale.KOREAN
-)
+private val feedTimeFormatter = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREAN)

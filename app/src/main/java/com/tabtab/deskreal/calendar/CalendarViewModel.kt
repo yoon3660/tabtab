@@ -3,6 +3,9 @@ package com.tabtab.deskreal.calendar
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.tabtab.deskreal.auth.await
 import com.tabtab.deskreal.friend.FirebaseLikeRepository
 import com.tabtab.deskreal.friend.LikeRepository
 import kotlinx.coroutines.CancellationException
@@ -17,64 +20,117 @@ import java.time.YearMonth
 
 data class CalendarUiState(
     val month: YearMonth = YearMonth.now(),
-    /** 날짜별 인증 기록 */
     val records: Map<LocalDate, CertificationRecord> = emptyMap(),
     val selectedDate: LocalDate? = null,
     val isLoading: Boolean = false,
-    /** 기록을 불러오지 못했을 때 보여 줄 문구 */
     val errorMessage: String? = null,
-    /** 선택한 기록이 받은 하트 수. 비공개 기록이거나 아직 못 불러왔으면 null */
-    val selectedLikeCount: Int? = null
+    val selectedLikeCount: Int? = null,
+    val isSavingVisibility: Boolean = false,
+    val visibilityError: String? = null
 ) {
-    /** 이번 달보다 미래로는 넘어가지 않는다 */
     val canGoNext: Boolean get() = month.isBefore(YearMonth.now())
-
     val selectedRecord: CertificationRecord? get() = selectedDate?.let { records[it] }
 }
 
 class CalendarViewModel : ViewModel() {
-
-    // 화면만 확인하고 싶을 때는 FakeCertificationRepository()로 바꾸면 가짜 데이터가 나온다
     private val repository: CertificationRepository = FirestoreCertificationRepository()
-
+    private val likeRepository: LikeRepository = FirebaseLikeRepository()
+    private val auth = FirebaseAuth.getInstance()
+    private val db = FirebaseFirestore.getInstance()
     private val _uiState = MutableStateFlow(CalendarUiState())
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
-
-    private val likeRepository: LikeRepository = FirebaseLikeRepository()
-
     private var loadJob: Job? = null
     private var likeJob: Job? = null
+    private var visibilityJob: Job? = null
+    private var ownerUid: String? = null
+    private var generation = 0L
+    private var loadGeneration = 0L
+    private val authListener = FirebaseAuth.AuthStateListener {
+        if (ownerUid != null && ownerUid != it.currentUser?.uid) clear()
+    }
+    init { auth.addAuthStateListener(authListener) }
 
-    /**
-     * 지금 보고 있는 달을 다시 읽는다. 캘린더 화면에 들어올 때마다 호출.
-     * (새 인증 기록이 생겼거나 다른 계정으로 로그인한 경우를 반영하기 위해)
-     */
     fun refresh() = loadMonth(_uiState.value.month, keepSelection = true)
 
-    fun showPreviousMonth() = loadMonth(_uiState.value.month.minusMonths(1))
+    /** 홈의 최근 기록 등에서 지정한 날짜의 달과 기록을 바로 연다. */
+    fun openDate(date: LocalDate) {
+        if (!date.isAfter(LocalDate.now())) loadMonth(YearMonth.from(date), selectedDate = date)
+    }
 
+    /** 이전 계정의 데이터와 진행 중인 화면 작업을 지운다. */
+    fun clear() {
+        generation++
+        loadGeneration++
+        ownerUid = null
+        loadJob?.cancel()
+        likeJob?.cancel()
+        visibilityJob?.cancel()
+        _uiState.value = CalendarUiState()
+    }
+
+    fun showPreviousMonth() = loadMonth(_uiState.value.month.minusMonths(1))
     fun showNextMonth() {
         if (_uiState.value.canGoNext) loadMonth(_uiState.value.month.plusMonths(1))
     }
 
     fun selectDate(date: LocalDate) {
-        _uiState.update { it.copy(selectedDate = date) }
+        if (date.isAfter(LocalDate.now())) return
+        _uiState.update { it.copy(selectedDate = date, visibilityError = null) }
         loadSelectedLikes()
     }
 
-    /** 선택한 날짜 기록의 하트 수. 하트는 공개 기록에만 달리므로 공개 기록만 조회 */
+    /** 선택한 내 기록의 공개 여부만 변경한다. 소유자는 트랜잭션과 보안 규칙에서 확인한다. */
+    fun updateVisibility(isPublic: Boolean) {
+        val uid = auth.currentUser?.uid ?: return
+        val state = _uiState.value
+        val record = state.selectedRecord ?: return
+        if (ownerUid != uid || state.isSavingVisibility || state.isLoading || record.isPublic == isPublic) return
+        val token = generation
+        _uiState.update { it.copy(isSavingVisibility = true, visibilityError = null) }
+        visibilityJob = viewModelScope.launch {
+            try {
+                val reference = db.collection("records").document(record.id)
+                db.runTransaction { transaction ->
+                    check(auth.currentUser?.uid == uid) { "로그인 계정이 변경됐어요." }
+                    val snapshot = transaction.get(reference)
+                    check(snapshot.exists() && snapshot.getString("userId") == uid) { "내 기록만 변경할 수 있어요." }
+                    transaction.update(reference, "isPublic", isPublic)
+                }.await()
+                if (!isCurrent(uid, token)) return@launch
+                _uiState.update { current -> current.copy(
+                    records = current.records.mapValues { (_, value) ->
+                        if (value.id == record.id) value.copy(isPublic = isPublic) else value
+                    },
+                    isSavingVisibility = false,
+                    visibilityError = null
+                ) }
+                loadSelectedLikes()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isCurrent(uid, token)) return@launch
+                Log.w(TAG, "기록 공개 여부 변경 실패", e)
+                _uiState.update { it.copy(isSavingVisibility = false,
+                    visibilityError = if (it.selectedRecord?.id == record.id)
+                        "공개 설정을 변경하지 못했어요. 다시 시도해 주세요." else null) }
+            }
+        }
+    }
+
     private fun loadSelectedLikes() {
         likeJob?.cancel()
         _uiState.update { it.copy(selectedLikeCount = null) }
-
-        val record = _uiState.value.selectedRecord
-        if (record == null || !record.isPublic) return
-
+        val uid = ownerUid ?: return
+        val token = generation
+        val record = _uiState.value.selectedRecord ?: return
+        if (!record.isPublic) return
         likeJob = viewModelScope.launch {
             try {
                 val count = likeRepository.getLikeCount(record.id)
+                if (!isCurrent(uid, token)) return@launch
                 _uiState.update {
-                    if (it.selectedRecord?.id == record.id) it.copy(selectedLikeCount = count) else it
+                    if (it.selectedRecord?.id == record.id && it.selectedRecord?.isPublic == true)
+                        it.copy(selectedLikeCount = count) else it
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -84,43 +140,48 @@ class CalendarViewModel : ViewModel() {
         }
     }
 
-    private fun loadMonth(month: YearMonth, keepSelection: Boolean = false) {
+    private fun loadMonth(month: YearMonth, keepSelection: Boolean = false, selectedDate: LocalDate? = null) {
+        // 저장 중 시작한 이전 값의 조회가 방금 바꾼 공개 상태를 덮지 않도록 한다.
+        if (_uiState.value.isSavingVisibility) return
+        val uid = auth.currentUser?.uid ?: run { clear(); return }
+        if (ownerUid != uid) { clear(); ownerUid = uid }
         loadJob?.cancel()
-
+        likeJob?.cancel()
+        val token = generation
+        val request = ++loadGeneration
         val previous = _uiState.value
         val selected = when {
+            selectedDate != null -> selectedDate
             keepSelection && previous.selectedDate != null -> previous.selectedDate
-            // 이번 달이면 오늘을 기본으로 선택
             month == YearMonth.now() -> LocalDate.now()
             else -> null
         }
-        _uiState.value = CalendarUiState(
-            month = month,
-            // 같은 달을 새로 고칠 때는 기존 기록을 보여 주면서 불러온다
-            records = if (keepSelection) previous.records else emptyMap(),
-            selectedDate = selected,
-            isLoading = true
-        )
-
+        _uiState.value = CalendarUiState(month = month,
+            records = if (keepSelection && previous.month == month) previous.records else emptyMap(),
+            selectedDate = selected, isLoading = true, isSavingVisibility = previous.isSavingVisibility)
         loadJob = viewModelScope.launch {
             try {
-                // 하루에 기록이 여러 건이면 가장 늦게 찍은 것을 보여 준다
                 val records = repository.getRecords(month).associateBy { it.date }
+                if (!isCurrent(uid, token) || request != loadGeneration) return@launch
                 _uiState.update { it.copy(records = records, isLoading = false) }
                 loadSelectedLikes()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // 색인이 없어서 실패한 경우 이 로그에 색인 생성 링크가 들어 있다
+                if (!isCurrent(uid, token) || request != loadGeneration) return@launch
                 Log.w(TAG, "인증 기록 불러오기 실패", e)
-                _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "인증 기록을 불러오지 못했어요")
-                }
+                _uiState.update { it.copy(isLoading = false, errorMessage = "인증 기록을 불러오지 못했어요") }
             }
         }
     }
 
-    private companion object {
-        const val TAG = "CalendarViewModel"
+    private fun isCurrent(uid: String, token: Long) =
+        token == generation && ownerUid == uid && auth.currentUser?.uid == uid
+
+    override fun onCleared() {
+        auth.removeAuthStateListener(authListener)
+        clear()
+        super.onCleared()
     }
+    private companion object { const val TAG = "CalendarViewModel" }
 }
