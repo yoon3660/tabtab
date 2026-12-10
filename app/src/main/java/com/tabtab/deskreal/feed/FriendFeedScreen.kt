@@ -46,7 +46,8 @@ fun FriendFeedScreen(
     onOpenFriends: () -> Unit,
     modifier: Modifier = Modifier,
     friends: List<Friend> = emptyList(),
-    embedded: Boolean = false
+    embedded: Boolean = false,
+    hasPendingRequests: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsState()
     var selectedFriend by rememberSaveable(userId) { mutableStateOf<String?>(null) }
@@ -79,7 +80,20 @@ fun FriendFeedScreen(
             TextButton(onClick = onOpenFriends, contentPadding = PaddingValues(horizontal = 6.dp)) {
                 ForestIcon("friends", Modifier.size(17.dp), ForestPalette.Green)
                 Spacer(Modifier.width(5.dp))
-                Text("친구 관리", fontSize = 12.sp)
+                Box {
+                    Text("친구 관리", fontSize = 12.sp)
+
+                    if (hasPendingRequests) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 7.dp, y = (-1).dp)
+                                .size(5.dp)
+                                .background(ForestPalette.Green, CircleShape)
+                                .semantics { contentDescription = "새 친구 요청" }
+                        )
+                    }
+                }
             }
         }
         LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp),

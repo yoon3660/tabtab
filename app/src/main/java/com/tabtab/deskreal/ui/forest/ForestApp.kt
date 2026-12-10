@@ -205,8 +205,19 @@ private fun ForestSignedIn(
             "friends" -> FriendScreen(friendViewModel,onBack={page=friendsReturnTo},modifier=modifier)
             else -> when(tab) {
                 "history" -> CalendarScreen(calendarViewModel,onBack={tab="home"},modifier=modifier,embedded=true)
-                "friends" -> FriendFeedScreen(friendFeedViewModel,uid,onBack={tab="home"},onOpenFriends={friendsReturnTo=null;page="friends"},
-                    modifier=modifier,friends=home.friends,embedded=true)
+                "friends" -> FriendFeedScreen(
+                    viewModel = friendFeedViewModel,
+                    userId = uid,
+                    onBack = { tab = "home" },
+                    onOpenFriends = {
+                        friendsReturnTo = null
+                        page = "friends"
+                    },
+                    modifier = modifier,
+                    friends = home.friends,
+                    embedded = true,
+                    hasPendingRequests = home.pendingRequests > 0
+                )
                 else -> HomeScreen(
                     state=home,mission=mission,notificationsEnabled=notificationsEnabled,onCamera=openCamera,
                     onReference={page="profile"},onHistory={tab="history"},
