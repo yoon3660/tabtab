@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.google.firebase.auth.FirebaseAuth
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -149,6 +150,12 @@ object MissionScheduler {
 /** 예약한 시각이 되면 호출되어 미션 알림을 띄운다. */
 class MissionAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // 로그아웃한 상태면 알림을 보내지 않고 예약도 끈다.
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            MissionScheduler.disable(context)
+            return
+        }
+
         MissionNotifier.createChannel(context)
         MissionNotifier.showMissionNotification(context)
 

@@ -16,6 +16,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +29,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -36,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,12 +56,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.tabtab.deskreal.ui.forest.ForestPalette
+import com.tabtab.deskreal.ui.forest.ForestIcon
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -82,7 +100,9 @@ fun CameraScreen(
     onSubmit: (CertificationSubmission) -> Unit,
     isUploading: Boolean,
     uploadError: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    remainingMillis: Long? = null,
+    isLate: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -212,23 +232,49 @@ fun CameraScreen(
         else discardAndBack()
     }
 
+    val isCaptureView = photoPath == null && hasPermission
+    val foreground = if (isCaptureView) Color.White else ForestPalette.Ink
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = modifier.fillMaxSize()
+            .background(if (isCaptureView) Color(0xFF101F1A) else ForestPalette.Background)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = when {
-                photoPath == null -> "책상 사진 촬영"
-                showCaptionStep -> "오늘의 기록 남기기"
-                else -> "기준 사진과 비교"
-            },
-            style = MaterialTheme.typography.headlineSmall
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(modifier = Modifier.semantics { contentDescription = "뒤로 가기" }, onClick = {
+                if (showCaptionStep && !isUploading) showCaptionStep = false else discardAndBack()
+            }, enabled = !isUploading) {
+                ForestIcon("back", Modifier.size(22.dp), foreground)
+            }
+            Text(
+                text = when {
+                    photoPath == null -> "지금의 책상 담기"
+                    showCaptionStep -> "오늘의 기록 남기기"
+                    else -> "이 사진으로 남길까요?"
+                },
+                color = foreground,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            // 촬영 전까지만 실시간 타이머를 표시한다. 촬영한 시각으로 판정하므로
+            // 사진 확인 중 제한 시간이 지나도 뒤늦게 '늦게 인증'으로 바꾸지 않는다.
+            if (photoPath == null && remainingMillis != null) {
+                val seconds = (remainingMillis.coerceAtLeast(0L) + 999L) / 1000L
+                Text("%02d:%02d".format(seconds / 60L, seconds % 60L),
+                    color = foreground, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 8.dp))
+            } else if (photoPath == null && isLate) {
+                Text("늦게 인증", color = foreground.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(start = 8.dp))
+            }
+        }
 
         val capturedPath = photoPath
-
         when {
             capturedPath != null && showCaptionStep -> CaptionStep(
                 capturedBitmap = previewBitmap,
@@ -249,75 +295,57 @@ fun CameraScreen(
                         )
                     )
                 },
+                score = shownScore,
                 modifier = Modifier.weight(1f)
             )
-
             capturedPath != null -> PhotoCompareStep(
                 referenceBitmap = referenceBitmap,
                 isReferenceLoading = referenceGuide.isLoading,
                 capturedBitmap = previewBitmap,
                 capturedError = previewError,
-                // 기준 사진을 불러오는 중이면 점수도 아직 기다리는 중이다
-                isScoring = isScoring ||
-                        (referenceGuide.isLoading && previewError == null),
+                isScoring = isScoring || (referenceGuide.isLoading && previewError == null),
                 score = shownScore,
                 onRetake = retake,
                 onContinue = { showCaptionStep = true },
                 modifier = Modifier.weight(1f)
             )
-
             hasPermission -> {
-                CameraCapture(
-                    onPhotoCaptured = { file, takenAtMillis ->
-                        photoPath = file.absolutePath
-                        photoTakenAtMillis = takenAtMillis
-                    },
-                    referenceGuide = referenceGuide,
-                    onRetryGuide = retryReferenceGuide,
-                    modifier = Modifier.weight(1f)
-                )
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    CameraCapture(
+                        onPhotoCaptured = { file, takenAtMillis ->
+                            photoPath = file.absolutePath
+                            photoTakenAtMillis = takenAtMillis
+                        },
+                        referenceGuide = referenceGuide,
+                        onRetryGuide = retryReferenceGuide,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
-
-            else -> {
-                Text("책상 사진을 촬영하려면 카메라 권한이 필요해요.")
-
-                Button(
-                    onClick = {
-                        permissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
-                ) {
-                    Text("카메라 권한 허용")
-                }
-
-                TextButton(
-                    onClick = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        )
-                    }
-                ) {
-                    Text("앱 설정에서 권한 변경")
-                }
+            else -> Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
+            ) {
+                ForestIcon("camera", Modifier.size(48.dp), ForestPalette.Green)
+                Text("카메라 권한이 필요해요.", fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge)
+                Text("책상 사진을 찍으려면 카메라 사용을 허용해 주세요.",
+                    color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    shape = RoundedCornerShape(14.dp)) { Text("권한 허용하기") }
+                TextButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")))
+                }) { Text("앱 설정에서 권한 변경") }
             }
         }
-
         uploadError?.let { message ->
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        TextButton(
-            onClick = discardAndBack,
-            enabled = !isUploading
-        ) {
-            Text("돌아가기")
+            Text(message, color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
         }
     }
+
 }
 
 @Composable
@@ -412,6 +440,7 @@ private fun CameraCapture(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
                 .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
@@ -463,7 +492,7 @@ private fun CameraCapture(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("기준 사진 가이드")
+                    Text("기준 사진 가이드", style = MaterialTheme.typography.labelLarge)
                     Switch(
                         checked = guideEnabled,
                         onCheckedChange = { guideEnabled = it },
@@ -502,7 +531,7 @@ private fun CameraCapture(
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = onRetryGuide, enabled = !isCapturing) {
-                    Text("다시 불러오기")
+                    Text("다시 불러오기", color = Color.White)
                 }
             }
 
@@ -574,16 +603,33 @@ private fun CameraCapture(
             },
             // 기준 사진 로딩 직후 프레임 비율이 바뀔 수 있으므로 로딩 중 촬영은 잠시 막는다.
             enabled = cameraReady && !isCapturing && !referenceGuide.isLoading,
-            modifier = Modifier.fillMaxWidth()
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = ForestPalette.Green,
+                disabledContainerColor = Color.White.copy(alpha = 0.35f),
+                disabledContentColor = ForestPalette.Green.copy(alpha = 0.6f)
+            ),
+            contentPadding = PaddingValues(0.dp),
+            border = BorderStroke(3.dp, Color.White.copy(alpha = 0.6f)),
+            modifier = Modifier.size(78.dp).align(Alignment.CenterHorizontally)
+                .semantics { contentDescription = "사진 촬영" }
         ) {
-            Text(
-                when {
-                    isCapturing -> "촬영 중…"
-                    referenceGuide.isLoading -> "기준 사진 불러오는 중…"
-                    else -> "사진 촬영"
-                }
-            )
+            if (isCapturing) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp,
+                color = ForestPalette.Green)
+            else ForestIcon("camera", Modifier.size(30.dp), ForestPalette.Green)
         }
+        Text(
+            when {
+                isCapturing -> "촬영 중…"
+                referenceGuide.isLoading -> "기준 사진을 불러오는 중…"
+                !cameraReady -> "카메라 준비 중…"
+                else -> "정돈된 모습도, 어질러진 모습도 그대로."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.65f),
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
 

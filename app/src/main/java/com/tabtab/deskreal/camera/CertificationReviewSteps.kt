@@ -4,50 +4,36 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.tabtab.deskreal.ui.forest.ForestIcon
+import com.tabtab.deskreal.ui.forest.ForestPalette
 
-/** 피드 캡션 최대 길이 (docs/DB_SCHEMA.md의 caption과 같음) */
+/** Firestore 규칙과 동일한 캡션 최대 길이. */
 const val CAPTION_MAX_LENGTH = 30
 
-/** 촬영 후 두 단계를 거쳐 제출하는 인증 한 건. */
 data class CertificationSubmission(
     val uri: Uri,
     val takenAtMillis: Long,
-    /** 비교 화면에서 보여 준 점수. 계산하지 못했으면 null */
     val score: Int?,
     val caption: String,
-    /** 친구 피드에 올릴지 */
     val isPublic: Boolean
 )
 
-/**
- * 촬영 직후 1단계: 기준 사진(왼쪽)과 방금 찍은 사진(오른쪽), 점수를 한 화면에서 보여 주고
- * 이대로 제출할지 묻는다.
- */
 @Composable
 fun PhotoCompareStep(
     referenceBitmap: Bitmap?,
@@ -60,86 +46,70 @@ fun PhotoCompareStep(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LabeledPhoto(
-                label = "기준 사진",
-                bitmap = referenceBitmap,
-                placeholder = if (isReferenceLoading) null else "등록된 기준 사진이 없어요",
-                modifier = Modifier.weight(1f)
-            )
-            LabeledPhoto(
-                label = "오늘 사진",
-                bitmap = capturedBitmap,
-                placeholder = capturedError,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(ForestPalette.Panel),
+            contentAlignment = Alignment.Center
         ) {
             when {
-                isScoring -> {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(8.dp))
-                    Text("점수를 계산하는 중이에요.", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                score != null -> {
-                    Text("정리 점수", style = MaterialTheme.typography.labelLarge)
-                    Text("${score}점", style = MaterialTheme.typography.displayMedium)
-                }
-
-                else -> Text(
-                    text = "점수를 계산하지 못했어요.\n점수 없이도 제출할 수 있어요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
+                capturedBitmap != null -> Image(
+                    capturedBitmap.asImageBitmap(), "촬영한 책상 사진",
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
+                capturedError != null -> Text(capturedError, Modifier.padding(24.dp),
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
+                else -> CircularProgressIndicator(Modifier.size(28.dp), color = ForestPalette.Green)
+            }
+            if (referenceBitmap != null) {
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(12.dp).width(88.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(ForestPalette.Background)
+                        .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(referenceBitmap.asImageBitmap(), "등록된 기준 사진",
+                        Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)),
+                        contentScale = ContentScale.Crop)
+                    Text("기준 사진", style = MaterialTheme.typography.labelSmall,
+                        color = ForestPalette.Muted, modifier = Modifier.padding(vertical = 3.dp))
+                }
             }
         }
-
-        Text(
-            text = "이대로 제출할까요?",
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            TextButton(
-                onClick = onRetake,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("다시 촬영")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("오늘의 책상", color = ForestPalette.Muted,
+                style = MaterialTheme.typography.bodyMedium)
+            when {
+                isScoring -> Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
+                        color = ForestPalette.Green)
+                    Text("점수 확인 중", style = MaterialTheme.typography.bodySmall,
+                        color = ForestPalette.Muted)
+                }
+                score != null -> Text("${score}점", color = ForestPalette.Green,
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                else -> Text("점수 없음", color = ForestPalette.Muted,
+                    style = MaterialTheme.typography.bodySmall)
             }
-
-            Button(
-                onClick = onContinue,
-                enabled = capturedBitmap != null && !isScoring,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("이대로 제출")
+        }
+        if (!isScoring && score == null && capturedBitmap != null) {
+            Text(if (isReferenceLoading) "기준 사진을 불러오고 있어요." else "점수 없이도 기록할 수 있어요.",
+                color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onRetake, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, ForestPalette.Line)) {
+                Text("다시 촬영", color = ForestPalette.Ink)
+            }
+            Button(onClick = onContinue, enabled = capturedBitmap != null && !isScoring,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+                Text("이 사진 선택")
             }
         }
     }
 }
 
-/**
- * 2단계: 찍은 사진 아래에 한 줄(캡션)을 적고 저장한다.
- */
 @Composable
 fun CaptionStep(
     capturedBitmap: Bitmap?,
@@ -150,128 +120,86 @@ fun CaptionStep(
     isUploading: Boolean,
     onBackToCompare: () -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    score: Int? = null
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            if (capturedBitmap != null) {
-                Image(
-                    bitmap = capturedBitmap.asImageBitmap(),
-                    contentDescription = "촬영한 책상 사진",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
+        Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp))
+            .background(ForestPalette.Panel), contentAlignment = Alignment.Center) {
+            capturedBitmap?.let { bitmap ->
+                Image(bitmap.asImageBitmap(), "저장할 책상 사진", Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit)
+            }
+            score?.let {
+                Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                    shape = RoundedCornerShape(12.dp), color = ForestPalette.Background) {
+                    Text("${it}점", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = ForestPalette.Green, fontWeight = FontWeight.Bold)
+                }
             }
         }
-
+        Text("누구와 함께 볼까요?", style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, color = ForestPalette.Ink)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrivacyOption("친구 공개", "friends", selected = isPublic, enabled = !isUploading,
+                onClick = { onPublicChange(true) }, modifier = Modifier.weight(1f))
+            PrivacyOption("나만 보기", "lock", selected = !isPublic, enabled = !isUploading,
+                onClick = { onPublicChange(false) }, modifier = Modifier.weight(1f))
+        }
+        Text(if (isPublic) "친구들이 사진과 한 줄을 보고 하트를 남길 수 있어요." else "나의 기록에만 저장돼요.",
+            style = MaterialTheme.typography.bodySmall, color = ForestPalette.Muted)
         OutlinedTextField(
             value = caption,
-            onValueChange = { text ->
-                // 줄바꿈 없이 최대 길이까지만 받는다
-                onCaptionChange(text.replace("\n", " ").take(CAPTION_MAX_LENGTH))
-            },
+            onValueChange = { onCaptionChange(it.replace("\n", " ").replace("\r", " ").take(CAPTION_MAX_LENGTH)) },
             label = { Text("오늘의 한 줄 (선택)") },
-            placeholder = { Text("오늘의 책상에 한 줄을 더해 보세요") },
+            placeholder = { Text("오늘의 책상에 한 줄을 더해 보세요.") },
             supportingText = { Text("${caption.length}/$CAPTION_MAX_LENGTH") },
-            singleLine = true,
-            enabled = !isUploading,
+            singleLine = true, enabled = !isUploading,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = ForestPalette.Panel,
+                focusedContainerColor = ForestPalette.Panel,
+                unfocusedBorderColor = ForestPalette.Line
+            ),
             modifier = Modifier.fillMaxWidth()
         )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("친구 피드에 올리기")
-                Text(
-                    text = if (isPublic) "친구들이 사진과 한 줄을 볼 수 있어요."
-                    else "나의 기록에만 저장돼요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Button(onClick = onSubmit, enabled = capturedBitmap != null && !isUploading,
+            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+            if (isUploading) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                ForestIcon("check", Modifier.size(18.dp), MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
-            Switch(
-                checked = isPublic,
-                onCheckedChange = onPublicChange,
-                enabled = !isUploading
-            )
+            Text(if (isUploading) "저장 중…" else "기록 저장")
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            TextButton(
-                onClick = onBackToCompare,
-                enabled = !isUploading,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("이전")
-            }
-
-            Button(
-                onClick = onSubmit,
-                enabled = capturedBitmap != null && !isUploading,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(if (isUploading) "저장 중…" else "제출")
-            }
-        }
+        TextButton(onClick = onBackToCompare, enabled = !isUploading,
+            modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("사진 다시 확인") }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
 @Composable
-private fun LabeledPhoto(
-    label: String,
-    bitmap: Bitmap?,
-    placeholder: String?,
-    modifier: Modifier = Modifier
+private fun PrivacyOption(
+    label: String, icon: String, selected: Boolean, enabled: Boolean,
+    onClick: () -> Unit, modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.clip(shape).background(if (selected) ForestPalette.Soft else ForestPalette.Background)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) ForestPalette.Green else ForestPalette.Line, shape)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 17.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                bitmap != null -> Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = label,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                placeholder != null -> Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(12.dp)
-                )
-
-                else -> CircularProgressIndicator()
-            }
-        }
+        ForestIcon(icon, Modifier.size(19.dp), if (selected) ForestPalette.Green else ForestPalette.Muted)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = if (selected) ForestPalette.Green else ForestPalette.Muted,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            style = MaterialTheme.typography.labelLarge)
     }
 }

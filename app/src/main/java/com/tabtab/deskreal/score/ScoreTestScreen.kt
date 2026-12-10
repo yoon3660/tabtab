@@ -48,11 +48,11 @@ fun ScoreTestScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val calculator: ScoreCalculator = remember { SimpleScoreCalculator() }
+    val calculator = remember { SimpleScoreCalculator() }
 
     var reference by remember { mutableStateOf<Bitmap?>(null) }
     var mission by remember { mutableStateOf<Bitmap?>(null) }
-    var score by remember { mutableStateOf<Int?>(null) }
+    var score by remember { mutableStateOf<ScoreDetail?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val imageOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -113,14 +113,20 @@ fun ScoreTestScreen(
                 val a = reference
                 val b = mission
                 if (a != null && b != null) scope.launch {
-                    score = calculator.calculate(a, b)
+                    score = calculator.measure(a, b)
                 }
             }
         ) { Text("점수 계산") }
 
         Spacer(Modifier.height(16.dp))
         score?.let {
-            Text("${it}점", style = MaterialTheme.typography.displayMedium)
+            Text("${it.score}점", style = MaterialTheme.typography.displayMedium)
+            // 점수 구간을 맞출 때 참고하는 값
+            Text(
+                text = "달라진 면적 %.1f%%".format(it.changedPercent),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)

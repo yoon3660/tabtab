@@ -1,138 +1,91 @@
 package com.tabtab.deskreal.auth
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tabtab.deskreal.ui.forest.ForestIcon
+import com.tabtab.deskreal.ui.forest.ForestPalette
 
-/** 로그인 화면 */
 @Composable
-fun LoginScreen(
-    viewModel: AuthViewModel,
-    modifier: Modifier = Modifier
-) {
+fun LoginScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("로그인", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(24.dp))
-
-        EmailField(value = email, onValueChange = { email = it }, enabled = !state.isLoading)
-        Spacer(Modifier.height(8.dp))
-        PasswordField(
-            value = password,
-            onValueChange = { password = it },
-            enabled = !state.isLoading,
-            imeAction = ImeAction.Done
-        )
-
+    AuthLayout(modifier = modifier) {
+        EmailField(email, { email = it }, !state.isLoading)
+        Spacer(Modifier.height(14.dp))
+        PasswordField(password, { password = it }, !state.isLoading, ImeAction.Done)
         ErrorText(state.errorMessage)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
+        SubmitButton("로그인", state.isLoading) { viewModel.login(email, password) }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = viewModel::showSignUp, enabled = !state.isLoading, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("계정이 없으신가요? · 회원가입", color = ForestPalette.Muted)
+        }
+    }
+}
 
-        SubmitButton(
-            text = "로그인",
-            isLoading = state.isLoading,
-            onClick = { viewModel.login(email, password) }
-        )
-        TextButton(onClick = viewModel::showSignUp, enabled = !state.isLoading) {
-            Text("계정이 없으면 회원가입")
+@Composable
+internal fun AuthLayout(modifier: Modifier = Modifier, subtitle: String = "지금 책상, 그대로.", content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxSize().background(ForestPalette.Background).imePadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 40.dp),
+            horizontalAlignment = Alignment.Start) {
+            Box(Modifier.size(52.dp).background(ForestPalette.Soft, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                ForestIcon("scan", Modifier.size(28.dp), ForestPalette.Green)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("DeskReal", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = ForestPalette.Ink, letterSpacing = (-1.5).sp)
+            Spacer(Modifier.height(8.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = ForestPalette.Muted)
+            Spacer(Modifier.height(38.dp))
+            content()
         }
     }
 }
 
 @Composable
 internal fun EmailField(value: String, onValueChange: (String) -> Unit, enabled: Boolean) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text("이메일") },
-        singleLine = true,
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Email,
-            imeAction = ImeAction.Next
-        ),
-        modifier = Modifier.fillMaxWidth()
-    )
+    OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text("이메일") },
+        placeholder = { Text("name@example.com") }, singleLine = true, enabled = enabled, shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
-internal fun PasswordField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    enabled: Boolean,
-    imeAction: ImeAction,
-    label: String = "비밀번호"
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        enabled = enabled,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Password,
-            imeAction = imeAction
-        ),
-        modifier = Modifier.fillMaxWidth()
-    )
+internal fun PasswordField(value: String, onValueChange: (String) -> Unit, enabled: Boolean, imeAction: ImeAction, label: String = "비밀번호") {
+    var visible by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text(label) }, singleLine = true,
+        enabled = enabled, shape = RoundedCornerShape(14.dp),
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = { TextButton(onClick = { visible = !visible }, enabled = enabled) { Text(if (visible) "숨김" else "보기", fontSize = 12.sp) } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction), modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
 internal fun ErrorText(message: String?) {
     if (message == null) return
-    Spacer(Modifier.height(8.dp))
-    Text(
-        text = message,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.fillMaxWidth()
-    )
+    Spacer(Modifier.height(12.dp))
+    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
 internal fun SubmitButton(text: String, isLoading: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = !isLoading,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else {
-            Text(text)
-        }
+    Button(onClick = onClick, enabled = !isLoading, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+        if (isLoading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+        else Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }

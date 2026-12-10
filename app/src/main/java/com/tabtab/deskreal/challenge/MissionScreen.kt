@@ -103,7 +103,7 @@ fun MissionScreen(
     }
 }
 
-/** 임시 테스트 화면: 알림 테스트 / 무작위 알림 켜고 끄기 / 미션 화면 열기. 홈 화면이 생기면 삭제. */
+/** 임시 테스트 화면: 무작위 알림 상태 / 알림 테스트 / 각 화면 열기. 홈 화면이 생기면 삭제. */
 @Composable
 fun ChallengeTestScreen(
     onOpenMission: () -> Unit,
@@ -112,11 +112,12 @@ fun ChallengeTestScreen(
     onOpenProfile: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenFriendFeed: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    alarmStatus: MissionAlarmStatus = MissionAlarmStatus.UNKNOWN,
+    onEnableNotifications: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
-    var randomEnabled by remember { mutableStateOf(MissionScheduler.isEnabled(context)) }
     var testMessage by remember { mutableStateOf<String?>(null) }
 
     // 알림 권한을 받은 뒤 이어서 실행할 동작
@@ -144,23 +145,37 @@ fun ChallengeTestScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("무작위 시간 알림", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = randomEnabled,
-                onCheckedChange = { checked ->
-                    if (checked) {
-                        withNotificationPermission {
-                            MissionScheduler.enable(context)
-                            randomEnabled = true
-                        }
-                    } else {
-                        MissionScheduler.disable(context)
-                        randomEnabled = false
-                    }
-                }
-            )
+        // 무작위 알림은 기준 사진을 등록하면 자동으로 켜지고, 로그아웃하면 꺼진다.
+        Text("무작위 시간 알림", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = when (alarmStatus) {
+                MissionAlarmStatus.ENABLED -> "켜짐 · 하루 한 번 무작위 시간에 알려 드려요."
+                MissionAlarmStatus.NO_REFERENCE_PHOTO ->
+                    "기준 사진을 등록하면 미션 알림이 시작돼요."
+
+                MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION ->
+                    "알림 권한을 허용하면 미션 알림이 시작돼요."
+
+                MissionAlarmStatus.LOGGED_OUT -> "꺼짐"
+                MissionAlarmStatus.UNKNOWN -> "확인하는 중이에요."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        when (alarmStatus) {
+            MissionAlarmStatus.NO_REFERENCE_PHOTO -> {
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onOpenProfile) { Text("기준 사진 등록하러 가기") }
+            }
+
+            MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION -> {
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onEnableNotifications) { Text("알림 켜기") }
+            }
+
+            else -> Unit
         }
 
         Spacer(Modifier.height(32.dp))
