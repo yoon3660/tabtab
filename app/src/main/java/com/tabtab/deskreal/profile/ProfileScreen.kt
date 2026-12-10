@@ -1,5 +1,11 @@
 package com.tabtab.deskreal.profile
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -28,6 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
@@ -43,9 +53,37 @@ fun ProfileScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri -> uri?.let(viewModel::saveReferencePhoto) }
+
+    // 카메라 앱으로 찍기. 찍은 사진은 cameraUri 파일에 저장된다
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        val uri = cameraUri
+        if (saved && uri != null) viewModel.saveReferencePhoto(uri)
+    }
+    val launchCamera = {
+        cameraError = null
+        try {
+            val uri = newCameraPhotoUri(context)
+            cameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("ProfileScreen", "카메라 앱 없음", e)
+            cameraError = "사진을 찍을 수 있는 카메라 앱이 없습니다."
+        }
+    }
+    // 앱에 CAMERA 권한이 선언돼 있어서, 카메라 앱을 부르기 전에 권한을 받아야 함
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCamera() else cameraError = "카메라 권한을 허용해야 사진을 찍을 수 있습니다."
+    }
 
     // 들어올 때마다 새로 읽는다 (다른 계정으로 다시 로그인한 경우 등)
     LaunchedEffect(Unit) { viewModel.load() }
@@ -82,22 +120,45 @@ fun ProfileScreen(
                 InfoRow("기준 사진", if (profile.referencePhotoUrl == null) "등록 안 됨" else "등록됨")
 
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        photoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                Text(
+                    when {
+                        state.isUploadingPhoto -> "기준 사진 올리는 중..."
+                        profile.referencePhotoUrl == null -> "기준 사진 등록"
+                        else -> "기준 사진 변경"
                     },
-                    enabled = !state.isUploadingPhoto,
-                    modifier = Modifier.fillMaxWidth()
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        when {
-                            state.isUploadingPhoto -> "올리는 중..."
-                            profile.referencePhotoUrl == null -> "기준 사진 등록 (갤러리)"
-                            else -> "기준 사진 변경 (갤러리)"
-                        }
-                    )
+                    OutlinedButton(
+                        onClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) launchCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
+                        },
+                        enabled = !state.isUploadingPhoto,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("사진 찍기")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            cameraError = null
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !state.isUploadingPhoto,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("갤러리에서 선택")
+                    }
+                }
+                cameraError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
                 state.photoError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -184,3 +245,10 @@ private fun formatDate(millis: Long): String =
     Instant.ofEpochMilli(millis)
         .atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
+
+/** 카메라 앱이 사진을 저장할 임시 파일 주소. 찍을 때마다 같은 파일을 덮어쓴다 (res/xml/file_paths.xml) */
+private fun newCameraPhotoUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+    val file = File(dir, "reference.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}
