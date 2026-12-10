@@ -61,7 +61,7 @@ fun FriendFeedScreen(
     val posts = if (isCurrentUser) state.posts else emptyList()
     // 목록에는 사진이 없는 친구도 포함한다. 게시물에는 최신 닉네임을 우선 사용한다.
     val profiles = friends.map { friend -> friend.friendUid to
-        (posts.firstOrNull { it.userId == friend.friendUid }?.nickname ?: friend.nickname) }
+            (posts.firstOrNull { it.userId == friend.friendUid }?.nickname ?: friend.nickname) }
         .plus(posts.filterNot { it.isMine }.map { it.userId to it.nickname }).distinctBy { it.first }
     LaunchedEffect(profiles.map { it.first }, isLoading) {
         if (!isLoading && selectedFriend != null && profiles.none { it.first == selectedFriend }) {
@@ -116,7 +116,7 @@ fun FriendFeedScreen(
             }
             visiblePosts.isEmpty() -> FeedMessage(
                 text = if (selectedFriend != null) "아직 공개한 사진이 없어요."
-                    else "친구와 오늘의 책상을 함께 나눠요.",
+                else "친구와 오늘의 책상을 함께 나눠요.",
                 modifier = Modifier.weight(1f),
                 actionLabel = if (selectedFriend == null) "친구 찾기" else null,
                 onAction = if (selectedFriend == null) onOpenFriends else null)
@@ -167,7 +167,7 @@ private fun FriendFilter(nickname: String, isSelected: Boolean, all: Boolean = f
 
 @Composable
 private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boolean,
-    onToggleLike: () -> Unit, onOpenLikers: () -> Unit) {
+                         onToggleLike: () -> Unit, onOpenLikers: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .border(1.dp, ForestPalette.Line, RoundedCornerShape(20.dp))) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -213,13 +213,22 @@ private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boole
                 enabled = if (post.isMine) like != null else like != null && !isLiking,
                 modifier = Modifier.semantics {
                     contentDescription = if (post.isMine) "하트 누른 친구 보기"
-                        else if (liked) "하트 취소" else "하트 보내기"
+                    else if (liked) "하트 취소" else "하트 보내기"
                 }) {
-                val showFilledHeart = liked || post.isMine
+                val showFilledHeart = if (post.isMine) {
+                    (like?.count ?: 0) > 0
+                } else {
+                    liked
+                }
+
                 ForestIcon(
                     name = if (showFilledHeart) "heartFilled" else "heart",
                     modifier = Modifier.size(22.dp),
-                    tint = if (showFilledHeart) Color(0xFFFF2638) else ForestPalette.Muted
+                    tint = when {
+                        !showFilledHeart -> ForestPalette.Muted
+                        post.isMine -> ForestPalette.Green
+                        else -> Color(0xFFFF2638)
+                    }
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(like?.count?.toString() ?: "…", fontSize = 13.sp, color = ForestPalette.Muted)
@@ -237,7 +246,7 @@ private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boole
 
 @Composable
 private fun FeedMessage(text: String, modifier: Modifier = Modifier,
-    actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+                        actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
         ForestIcon("friends", Modifier.size(32.dp), ForestPalette.Muted)
@@ -249,7 +258,7 @@ private fun FeedMessage(text: String, modifier: Modifier = Modifier,
 }
 
 @Composable
-private fun LikersDialog(dialog: LikersDialogState, onDismiss: () -> Unit) {
+internal fun LikersDialog(dialog: LikersDialogState, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, containerColor = ForestPalette.Background,
         title = { Text("하트 누른 친구", color = ForestPalette.Ink) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },

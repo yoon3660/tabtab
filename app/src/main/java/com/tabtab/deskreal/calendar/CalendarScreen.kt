@@ -1,6 +1,7 @@
 package com.tabtab.deskreal.calendar
 
 import androidx.activity.compose.BackHandler
+import com.tabtab.deskreal.feed.LikersDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,7 +74,7 @@ fun CalendarScreen(
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DayDetail(state.selectedDate, state.selectedRecord, state.selectedLikeCount,
-                    state.isSavingVisibility) { visibilityChoice = state.selectedRecord }
+                    state.isSavingVisibility, viewModel::openLikers) { visibilityChoice = state.selectedRecord }
                 state.visibilityError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
@@ -87,12 +88,18 @@ fun CalendarScreen(
         }
         Spacer(Modifier.height(8.dp))
     }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.closeLikers() }
+    }
+    state.likersDialog?.let { dialog ->
+        LikersDialog(dialog, onDismiss = viewModel::closeLikers)
+    }
     visibilityChoice?.let { record ->
         AlertDialog(onDismissRequest = { visibilityChoice = null },
             containerColor = ForestPalette.Background,
             title = { Text(if (record.isPublic) "나만 볼까요?" else "친구에게 공개할까요?") },
             text = { Text(if (record.isPublic) "친구 피드에서 이 기록이 숨겨져요."
-                else "친구가 사진과 캡션을 볼 수 있어요.") },
+            else "친구가 사진과 캡션을 볼 수 있어요.") },
             confirmButton = { TextButton(onClick = {
                 if (state.selectedRecord?.id == record.id) viewModel.updateVisibility(!record.isPublic)
                 visibilityChoice = null
@@ -132,10 +139,10 @@ private fun WeekdayRow() {
 
 @Composable
 private fun MonthGrid(month: YearMonth, recordDates: Set<LocalDate>, selectedDate: LocalDate?,
-    onSelect: (LocalDate) -> Unit) {
+                      onSelect: (LocalDate) -> Unit) {
     val today = LocalDate.now()
     val cells = List<LocalDate?>(month.atDay(1).dayOfWeek.value - 1) { null } +
-        (1..month.lengthOfMonth()).map { month.atDay(it) }
+            (1..month.lengthOfMonth()).map { month.atDay(it) }
     Column {
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
@@ -153,7 +160,7 @@ private fun MonthGrid(month: YearMonth, recordDates: Set<LocalDate>, selectedDat
 
 @Composable
 private fun DayCell(date: LocalDate, hasRecord: Boolean, isSelected: Boolean, isToday: Boolean,
-    isFuture: Boolean, onClick: () -> Unit) {
+                    isFuture: Boolean, onClick: () -> Unit) {
     val foreground = when {
         isSelected -> Color.White
         isFuture -> ForestPalette.Muted.copy(alpha = .32f)
@@ -165,7 +172,7 @@ private fun DayCell(date: LocalDate, hasRecord: Boolean, isSelected: Boolean, is
         .clickable(enabled = !isFuture, onClick = onClick)
         .semantics {
             contentDescription = "${date.monthValue}월 ${date.dayOfMonth}일" +
-                if (hasRecord) ", 인증 기록 있음" else ", 인증 기록 없음"
+                    if (hasRecord) ", 인증 기록 있음" else ", 인증 기록 없음"
             selected = isSelected
         }, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -181,7 +188,7 @@ private fun DayCell(date: LocalDate, hasRecord: Boolean, isSelected: Boolean, is
 
 @Composable
 private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount: Int?,
-    isSavingVisibility: Boolean, onVisibility: () -> Unit) {
+                      isSavingVisibility: Boolean, onOpenLikers: () -> Unit, onVisibility: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .border(1.dp, ForestPalette.Line, RoundedCornerShape(20.dp))) {
         Text(date?.format(dayFormatter) ?: "날짜를 선택해 주세요",
@@ -226,11 +233,33 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        ForestIcon(if (record.isPublic) "heart" else "lock", Modifier.size(16.dp), ForestPalette.Muted)
-                        Text(if (record.isPublic) likeCount?.toString() ?: "…" else "나만 보기",
-                            style = MaterialTheme.typography.labelSmall, color = ForestPalette.Muted)
+                    if (record.isPublic) {
+                        val hasLikes = (likeCount ?: 0) > 0
+                        TextButton(
+                            onClick = onOpenLikers,
+                            enabled = !isSavingVisibility,
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.semantics {
+                                contentDescription = "하트 누른 친구 보기"
+                            }
+                        ) {
+                            ForestIcon(
+                                name = if (hasLikes) "heartFilled" else "heart",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (hasLikes) ForestPalette.Green else ForestPalette.Muted
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(likeCount?.toString() ?: "…")
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ForestIcon("lock", Modifier.size(16.dp), ForestPalette.Muted)
+                            Text("나만 보기", style = MaterialTheme.typography.labelSmall,
+                                color = ForestPalette.Muted)
+                        }
                     }
                     TextButton(onClick = onVisibility, enabled = !isSavingVisibility,
                         contentPadding = PaddingValues(horizontal = 6.dp)) {
