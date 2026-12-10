@@ -81,13 +81,16 @@ fun FriendFeedScreen(
                 ForestIcon("friends", Modifier.size(17.dp), ForestPalette.Green)
                 Spacer(Modifier.width(5.dp))
                 Box {
-                    Text("친구 관리", fontSize = 12.sp)
+                    Text(
+                        text = "친구 관리",
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp, end = 7.dp)
+                    )
 
                     if (hasPendingRequests) {
                         Box(
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .offset(x = 7.dp, y = (-1).dp)
                                 .size(5.dp)
                                 .background(ForestPalette.Green, CircleShape)
                                 .semantics { contentDescription = "새 친구 요청" }
