@@ -44,7 +44,10 @@ class FirestoreCertificationRepository(
                     id = doc.id,
                     takenAtMillis = takenAt,
                     photoUrl = doc.getString("photoUrl"),
-                    score = doc.getLong("score")?.toInt()
+                    score = doc.getLong("score")?.toInt(),
+                    caption = doc.getString("caption")?.takeIf { it.isNotBlank() },
+                    isPublic = doc.getBoolean("isPublic") == true,
+                    isLate = doc.getBoolean("isLate") == true
                 )
             }
     }

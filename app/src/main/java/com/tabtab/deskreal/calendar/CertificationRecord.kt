@@ -20,7 +20,13 @@ data class CertificationRecord(
     /** Firebase Storage의 사진 주소. 아직 없으면 null */
     val photoUrl: String?,
     /** 정리 점수 0~100. 아직 계산 전이면 null */
-    val score: Int?
+    val score: Int?,
+    /** 피드 캡션. 없으면 null */
+    val caption: String? = null,
+    /** 친구 피드 공개 여부 */
+    val isPublic: Boolean = false,
+    /** 미션 시작 5분 뒤에 찍은 기록 */
+    val isLate: Boolean = false
 ) {
     val date: LocalDate
         get() = Instant.ofEpochMilli(takenAtMillis).atZone(ZoneId.systemDefault()).toLocalDate()

@@ -3,6 +3,8 @@ package com.tabtab.deskreal.calendar
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tabtab.deskreal.friend.FirebaseLikeRepository
+import com.tabtab.deskreal.friend.LikeRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +22,9 @@ data class CalendarUiState(
     val selectedDate: LocalDate? = null,
     val isLoading: Boolean = false,
     /** 기록을 불러오지 못했을 때 보여 줄 문구 */
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** 선택한 기록이 받은 하트 수. 비공개 기록이거나 아직 못 불러왔으면 null */
+    val selectedLikeCount: Int? = null
 ) {
     /** 이번 달보다 미래로는 넘어가지 않는다 */
     val canGoNext: Boolean get() = month.isBefore(YearMonth.now())
@@ -36,7 +40,10 @@ class CalendarViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(CalendarUiState())
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
 
+    private val likeRepository: LikeRepository = FirebaseLikeRepository()
+
     private var loadJob: Job? = null
+    private var likeJob: Job? = null
 
     /**
      * 지금 보고 있는 달을 다시 읽는다. 캘린더 화면에 들어올 때마다 호출.
@@ -52,6 +59,29 @@ class CalendarViewModel : ViewModel() {
 
     fun selectDate(date: LocalDate) {
         _uiState.update { it.copy(selectedDate = date) }
+        loadSelectedLikes()
+    }
+
+    /** 선택한 날짜 기록의 하트 수. 하트는 공개 기록에만 달리므로 공개 기록만 조회 */
+    private fun loadSelectedLikes() {
+        likeJob?.cancel()
+        _uiState.update { it.copy(selectedLikeCount = null) }
+
+        val record = _uiState.value.selectedRecord
+        if (record == null || !record.isPublic) return
+
+        likeJob = viewModelScope.launch {
+            try {
+                val count = likeRepository.getLikeCount(record.id)
+                _uiState.update {
+                    if (it.selectedRecord?.id == record.id) it.copy(selectedLikeCount = count) else it
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "하트 수 불러오기 실패", e)
+            }
+        }
     }
 
     private fun loadMonth(month: YearMonth, keepSelection: Boolean = false) {
@@ -77,6 +107,7 @@ class CalendarViewModel : ViewModel() {
                 // 하루에 기록이 여러 건이면 가장 늦게 찍은 것을 보여 준다
                 val records = repository.getRecords(month).associateBy { it.date }
                 _uiState.update { it.copy(records = records, isLoading = false) }
+                loadSelectedLikes()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

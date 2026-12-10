@@ -82,7 +82,11 @@ fun CalendarScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        DayDetail(date = state.selectedDate, record = state.selectedRecord)
+        DayDetail(
+            date = state.selectedDate,
+            record = state.selectedRecord,
+            likeCount = state.selectedLikeCount
+        )
 
         Spacer(Modifier.height(8.dp))
         TextButton(
@@ -255,7 +259,7 @@ private fun MonthSummary(
 }
 
 @Composable
-private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
+private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount: Int?) {
     if (date == null) {
         Text(
             text = "날짜를 선택하면 인증 기록을 볼 수 있어요",
@@ -316,17 +320,45 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?) {
             )
             Spacer(Modifier.height(12.dp))
 
+            record.caption?.let { caption ->
+                Text(caption, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(8.dp))
+            }
+
             Text(
-                text = "인증 시각  ${record.time.format(timeFormatter)}",
+                text = "인증 시각  ${record.time.format(timeFormatter)}" +
+                    if (record.isLate) " · 늦게 인증" else "",
                 style = MaterialTheme.typography.bodyLarge
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = record.score?.let {
-                    "사진 유사도  ${it}점 (실험)"
-                } ?: "사진 유사도  점수 없음",
-                style = MaterialTheme.typography.bodyLarge
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = record.score?.let {
+                        "사진 유사도  ${it}점 (실험)"
+                    } ?: "사진 유사도  점수 없음",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                // 공개 기록이 받은 하트 수. 불러오는 중이면 -
+                if (record.isPublic) {
+                    Text(
+                        text = "♥ " + (likeCount?.toString() ?: "-"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            if (!record.isPublic) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "나만 보기",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
