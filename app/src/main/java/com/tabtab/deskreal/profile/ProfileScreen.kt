@@ -1,5 +1,11 @@
 package com.tabtab.deskreal.profile
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -15,15 +21,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import coil3.compose.SubcomposeAsyncImage
 import com.tabtab.deskreal.ui.forest.ForestAvatar
 import com.tabtab.deskreal.ui.forest.ForestIcon
 import com.tabtab.deskreal.ui.forest.ForestPalette
+import java.io.File
 
 @Composable
 fun ProfileScreen(
@@ -40,8 +50,32 @@ fun ProfileScreen(
     val state by viewModel.uiState.collectAsState()
     var confirmLogout by remember { mutableStateOf(false) }
     val busy = state.isUploadingPhoto || state.isSaving
+    val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
         it?.let(viewModel::saveReferencePhoto)
+    }
+
+    // 카메라 앱으로 찍기. 찍은 사진은 cameraUri 파일에 저장된다
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = cameraUri
+        if (saved && uri != null) viewModel.saveReferencePhoto(uri)
+    }
+    val launchCamera = {
+        cameraError = null
+        try {
+            val uri = newCameraPhotoUri(context)
+            cameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("ProfileScreen", "카메라 앱 없음", e)
+            cameraError = "사진을 찍을 수 있는 카메라 앱이 없어요."
+        }
+    }
+    // 앱에 CAMERA 권한이 선언돼 있어서, 카메라 앱을 부르기 전에 권한을 받아야 함
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCamera() else cameraError = "카메라 권한을 허용해야 사진을 찍을 수 있어요."
     }
     LaunchedEffect(Unit) { viewModel.load() }
     BackHandler { if (!busy) onBack() }
@@ -118,13 +152,31 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-                        OutlinedButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                            if (state.isUploadingPhoto) {
+                        if (state.isUploadingPhoto) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center) {
                                 CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp)); Text("저장 중…")
-                            } else Text(if (profile.referencePhotoUrl.isNullOrBlank()) "기준 사진 등록" else "기준 사진 변경")
+                            }
+                        } else {
+                            // 등록/변경: 카메라로 찍기 또는 갤러리에서 고르기
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                                        PackageManager.PERMISSION_GRANTED
+                                    if (granted) launchCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
+                                }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
+                                    ForestIcon("camera", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("사진 찍기")
+                                }
+                                OutlinedButton(onClick = {
+                                    cameraError = null
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
+                                    Text("갤러리에서 선택")
+                                }
+                            }
                         }
+                        cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                         state.photoError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
@@ -165,4 +217,11 @@ private fun ProfileStat(value: String, label: String) {
         Text(value, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text(label, color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** 카메라 앱이 사진을 저장할 임시 파일 주소. 찍을 때마다 같은 파일을 덮어쓴다 (res/xml/file_paths.xml) */
+private fun newCameraPhotoUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+    val file = File(dir, "reference.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }
