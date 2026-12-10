@@ -198,8 +198,12 @@ private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boole
                     contentDescription = if (post.isMine) "하트 누른 친구 보기"
                         else if (liked) "하트 취소" else "하트 보내기"
                 }) {
-                Text(if (liked || post.isMine) "♥" else "♡", fontSize = 22.sp,
-                    color = if (liked || post.isMine) ForestPalette.Green else ForestPalette.Muted)
+                val showFilledHeart = liked || post.isMine
+                ForestIcon(
+                    name = if (showFilledHeart) "heartFilled" else "heart",
+                    modifier = Modifier.size(22.dp),
+                    tint = if (showFilledHeart) Color(0xFFFF2638) else ForestPalette.Muted
+                )
                 Spacer(Modifier.width(5.dp))
                 Text(like?.count?.toString() ?: "…", fontSize = 13.sp, color = ForestPalette.Muted)
             }
