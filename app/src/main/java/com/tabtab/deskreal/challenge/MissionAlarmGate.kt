@@ -58,7 +58,8 @@ object MissionAlarmGate {
         // 같은 계정이 다시 로그인한 경우에는 오늘의 미션 상태(인증 완료 등)를 그대로 둔다.
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_OWNER_UID, null) != uid) {
-            MissionScheduler.disable(app)
+            // 예약뿐 아니라 "오늘 알림을 받았다"는 이전 계정의 이력도 함께 지운다.
+            MissionScheduler.resetForNewAccount(app)
             MissionStore.clear(app)
             MissionNotifier.cancelMissionNotification(app)
             prefs.edit().putString(KEY_OWNER_UID, uid).apply()

@@ -1,5 +1,11 @@
 package com.tabtab.deskreal.profile
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import coil3.compose.SubcomposeAsyncImage
 import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionStatus
@@ -29,6 +37,7 @@ import com.tabtab.deskreal.challenge.MissionStore
 import com.tabtab.deskreal.ui.forest.ForestAvatar
 import com.tabtab.deskreal.ui.forest.ForestIcon
 import com.tabtab.deskreal.ui.forest.ForestPalette
+import java.io.File
 
 @Composable
 fun ProfileScreen(
@@ -43,168 +52,84 @@ fun ProfileScreen(
     friendCount: Int? = null
 ) {
     val state by viewModel.uiState.collectAsState()
-    val context = LocalContext.current
-
     var confirmLogout by remember { mutableStateOf(false) }
     val busy = state.isUploadingPhoto || state.isSaving
-
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        uri?.let(viewModel::saveReferencePhoto)
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        it?.let(viewModel::saveReferencePhoto)
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.load()
+    // 카메라 앱으로 찍기. 찍은 사진은 cameraUri 파일에 저장된다
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = cameraUri
+        if (saved && uri != null) viewModel.saveReferencePhoto(uri)
     }
-
-    BackHandler {
-        if (!busy) onBack()
+    val launchCamera = {
+        cameraError = null
+        try {
+            val uri = newCameraPhotoUri(context)
+            cameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("ProfileScreen", "카메라 앱 없음", e)
+            cameraError = "사진을 찍을 수 있는 카메라 앱이 없어요."
+        }
     }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ForestPalette.Background),
-        contentPadding = PaddingValues(24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
+    // 앱에 CAMERA 권한이 선언돼 있어서, 카메라 앱을 부르기 전에 권한을 받아야 함
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCamera() else cameraError = "카메라 권한을 허용해야 사진을 찍을 수 있어요."
+    }
+    LaunchedEffect(Unit) { viewModel.load() }
+    BackHandler { if (!busy) onBack() }
+    LazyColumn(modifier.fillMaxSize().background(ForestPalette.Background),
+        contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onBack,
-                    enabled = !busy,
-                    modifier = Modifier.semantics {
-                        contentDescription = "뒤로 가기"
-                    }
-                ) {
-                    ForestIcon("back")
-                }
-
-                Text(
-                    text = "내 프로필",
-                    style = MaterialTheme.typography.titleLarge
-                )
+                IconButton(onClick = onBack, enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = "뒤로 가기" }) { ForestIcon("back") }
+                Text("내 프로필", style = MaterialTheme.typography.titleLarge)
             }
         }
-
         when {
-            state.isLoading -> item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
-                }
-            }
-
+            state.isLoading -> item { Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(28.dp))
+            } }
             state.profile != null -> {
                 val profile = state.profile!!
-
                 item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ForestAvatar(profile.nickname, size = 76.dp)
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = profile.nickname,
-                                fontSize = 25.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            IconButton(
-                                onClick = viewModel::startEditNickname,
-                                enabled = !busy,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "닉네임 수정"
-                                }
-                            ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(profile.nickname, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = viewModel::startEditNickname, enabled = !busy,
+                                modifier = Modifier.semantics { contentDescription = "닉네임 수정" }) {
                                 ForestIcon("edit", Modifier.size(18.dp))
                             }
                         }
-
-                        Text(
-                            text = profile.email,
-                            color = ForestPalette.Muted,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Text(profile.email, color = ForestPalette.Muted, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                ForestPalette.Panel,
-                                RoundedCornerShape(20.dp)
-                            )
-                            .padding(22.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        ProfileStat(
-                            monthlyRecordCount?.toString() ?: "—",
-                            "이번 달 기록"
-                        )
-                        ProfileStat(
-                            friendCount?.toString() ?: "—",
-                            "친구"
-                        )
+                    Row(Modifier.fillMaxWidth().background(ForestPalette.Panel, RoundedCornerShape(20.dp)).padding(22.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly) {
+                        ProfileStat(monthlyRecordCount?.toString() ?: "—", "이번 달 기록")
+                        ProfileStat(friendCount?.toString() ?: "—", "친구")
                     }
                 }
-
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                ForestPalette.Panel,
-                                RoundedCornerShape(20.dp)
-                            )
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "미션 알림",
-                                modifier = Modifier.weight(1f),
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Text(
-                                text = if (notificationsEnabled) {
-                                    "켜짐"
-                                } else {
-                                    "꺼짐"
-                                },
-                                color = ForestPalette.Muted,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                    Column(Modifier.fillMaxWidth().background(ForestPalette.Panel, RoundedCornerShape(20.dp)).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("미션 알림", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Text(if (notificationsEnabled) "켜짐" else "꺼짐", color = ForestPalette.Muted,
+                                style = MaterialTheme.typography.bodyMedium)
                         }
-
                         onOpenNotificationSettings?.let { action ->
-                            OutlinedButton(
-                                onClick = action,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    if (notificationsEnabled) {
-                                        "알림 설정"
-                                    } else {
-                                        "알림 켜기"
-                                    }
-                                )
+                            OutlinedButton(onClick = action, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (notificationsEnabled) "알림 설정" else "알림 켜기")
                             }
                         }
 
@@ -252,254 +177,98 @@ fun ProfileScreen(
                         )
                     }
                 }
-
                 item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "기준 사진",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("기준 사진", style = MaterialTheme.typography.titleMedium)
                         if (!profile.referencePhotoUrl.isNullOrBlank()) {
-                            SubcomposeAsyncImage(
-                                model = profile.referencePhotoUrl,
-                                contentDescription = "내 기준 책상 사진",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(4f / 3f)
-                                    .clip(RoundedCornerShape(20.dp))
+                            SubcomposeAsyncImage(model = profile.referencePhotoUrl,
+                                contentDescription = "내 기준 책상 사진", contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(20.dp))
                                     .background(ForestPalette.Panel),
-                                loading = {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            Modifier.size(25.dp)
-                                        )
-                                    }
-                                },
-                                error = {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "사진을 불러오지 못했어요.",
-                                            color = ForestPalette.Muted
-                                        )
-                                    }
-                                }
-                            )
+                                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(Modifier.size(25.dp))
+                                } }, error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("사진을 불러오지 못했어요.", color = ForestPalette.Muted)
+                                } })
                         } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        ForestPalette.Soft,
-                                        RoundedCornerShape(20.dp)
-                                    )
-                                    .padding(24.dp),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(10.dp)
-                            ) {
-                                ForestIcon(
-                                    "camera",
-                                    Modifier.size(30.dp)
-                                )
-
-                                Text(
-                                    text = "평소의 책상을 한 장 등록해 주세요.",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-
-                                Text(
-                                    text = "등록을 마치면 미션 알림이 시작돼요.",
-                                    color = ForestPalette.Muted,
-                                    style =
-                                        MaterialTheme.typography.bodyMedium
-                                )
+                            Column(Modifier.fillMaxWidth().background(ForestPalette.Soft, RoundedCornerShape(20.dp)).padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ForestIcon("camera", Modifier.size(30.dp))
+                                Text("평소의 책상을 한 장 등록해 주세요.", fontWeight = FontWeight.SemiBold)
+                                Text("등록을 마치면 미션 알림이 시작돼요.", color = ForestPalette.Muted,
+                                    style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-
-                        OutlinedButton(
-                            onClick = {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(
-                                        ActivityResultContracts
-                                            .PickVisualMedia.ImageOnly
-                                    )
-                                )
-                            },
-                            enabled = !busy,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 50.dp)
-                        ) {
-                            if (state.isUploadingPhoto) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(19.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("저장 중…")
-                            } else {
-                                Text(
-                                    if (
-                                        profile.referencePhotoUrl
-                                            .isNullOrBlank()
-                                    ) {
-                                        "기준 사진 등록"
-                                    } else {
-                                        "기준 사진 변경"
-                                    }
-                                )
+                        if (state.isUploadingPhoto) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center) {
+                                CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp)); Text("저장 중…")
+                            }
+                        } else {
+                            // 등록/변경: 카메라로 찍기 또는 갤러리에서 고르기
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                                            PackageManager.PERMISSION_GRANTED
+                                    if (granted) launchCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
+                                }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
+                                    ForestIcon("camera", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("사진 찍기")
+                                }
+                                OutlinedButton(onClick = {
+                                    cameraError = null
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
+                                    Text("갤러리에서 선택")
+                                }
                             }
                         }
-
-                        state.photoError?.let { message ->
-                            Text(
-                                text = message,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
+                        cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        state.photoError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
-
             else -> item {
-                Text(
-                    text = state.errorMessage
-                        ?: "프로필을 확인해 주세요.",
-                    color = MaterialTheme.colorScheme.error
-                )
-                TextButton(onClick = viewModel::load) {
-                    Text("다시 시도")
-                }
+                Text(state.errorMessage ?: "프로필을 확인해 주세요.", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = viewModel::load) { Text("다시 시도") }
             }
         }
-
         item {
-            OutlinedButton(
-                onClick = onOpenFriends,
-                enabled = !busy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-            ) {
-                ForestIcon("friends", Modifier.size(19.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("친구 관리")
+            OutlinedButton(onClick = onOpenFriends, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                ForestIcon("friends", Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)); Text("친구 관리")
             }
-
-            TextButton(
-                onClick = { confirmLogout = true },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("로그아웃", color = ForestPalette.Muted)
-            }
+            TextButton(onClick = { confirmLogout = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("로그아웃", color = ForestPalette.Muted) }
         }
     }
-
     if (state.isEditingNickname && state.profile != null) {
-        var nickname by rememberSaveable(state.profile!!.nickname) {
-            mutableStateOf(state.profile!!.nickname)
-        }
-
-        AlertDialog(
-            onDismissRequest = {
-                if (!state.isSaving) {
-                    viewModel.cancelEditNickname()
+        var nickname by rememberSaveable(state.profile!!.nickname) { mutableStateOf(state.profile!!.nickname) }
+        AlertDialog(onDismissRequest = { if (!state.isSaving) viewModel.cancelEditNickname() },
+            title = { Text("닉네임 변경") }, text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(nickname, { nickname = it }, label = { Text("닉네임 (2~12자)") },
+                        singleLine = true, enabled = !state.isSaving, isError = state.nicknameError != null)
+                    state.nicknameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
-            },
-            title = { Text("닉네임 변경") },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = nickname,
-                        onValueChange = { nickname = it },
-                        label = { Text("닉네임 (2~12자)") },
-                        singleLine = true,
-                        enabled = !state.isSaving,
-                        isError = state.nicknameError != null
-                    )
-
-                    state.nicknameError?.let { message ->
-                        Text(
-                            message,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { viewModel.saveNickname(nickname) },
-                    enabled = !state.isSaving
-                ) {
-                    Text(if (state.isSaving) "저장 중…" else "저장")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = viewModel::cancelEditNickname,
-                    enabled = !state.isSaving
-                ) {
-                    Text("취소")
-                }
-            }
-        )
+            }, confirmButton = { TextButton(onClick = { viewModel.saveNickname(nickname) }, enabled = !state.isSaving) {
+                Text(if (state.isSaving) "저장 중…" else "저장")
+            } }, dismissButton = { TextButton(onClick = viewModel::cancelEditNickname, enabled = !state.isSaving) { Text("취소") } })
     }
-
-    if (confirmLogout) {
-        AlertDialog(
-            onDismissRequest = { confirmLogout = false },
-            title = { Text("로그아웃할까요?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmLogout = false
-                        onLogout()
-                    }
-                ) {
-                    Text("로그아웃")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { confirmLogout = false }
-                ) {
-                    Text("취소")
-                }
-            }
-        )
-    }
+    if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, title = { Text("로그아웃할까요?") },
+        confirmButton = { TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("로그아웃") } },
+        dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("취소") } })
 }
 
 @Composable
 private fun ProfileStat(value: String, label: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Text(
-            text = value,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(
-            text = label,
-            color = ForestPalette.Muted,
-            style = MaterialTheme.typography.bodySmall
-        )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(value, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** 카메라 앱이 사진을 저장할 임시 파일 주소. 찍을 때마다 같은 파일을 덮어쓴다 (res/xml/file_paths.xml) */
+private fun newCameraPhotoUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+    val file = File(dir, "reference.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }
