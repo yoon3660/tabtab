@@ -96,7 +96,7 @@ private fun ForestSignedIn(
         val manager=context.getSystemService(NotificationManager::class.java)
         val channel=manager.getNotificationChannel("mission")
         return MissionNotifier.hasPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-            (channel==null || channel.importance!=NotificationManager.IMPORTANCE_NONE)
+                (channel==null || channel.importance!=NotificationManager.IMPORTANCE_NONE)
     }
     var notificationsEnabled by remember { mutableStateOf(notificationsAllowed()) }
     val permissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -206,7 +206,9 @@ private fun ForestSignedIn(
             else -> when(tab) {
                 "history" -> CalendarScreen(calendarViewModel,onBack={tab="home"},modifier=modifier,embedded=true)
                 "friends" -> FriendFeedScreen(friendFeedViewModel,uid,onBack={tab="home"},onOpenFriends={friendsReturnTo=null;page="friends"},
-                    modifier=modifier,friends=home.friends,embedded=true)
+                    modifier=modifier,friends=home.friends,embedded=true,
+                    // 오늘 인증을 삭제하면 다시 인증해야 하는 상태로 되돌린다.
+                    onPostDeleted={ deleted -> missionViewModel.onRecordDeleted(deleted.takenAtMillis) })
                 else -> HomeScreen(
                     state=home,mission=mission,notificationsEnabled=notificationsEnabled,onCamera=openCamera,
                     onReference={page="profile"},onHistory={tab="history"},

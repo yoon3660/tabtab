@@ -47,6 +47,8 @@ object MissionStore {
     private const val KEY_STATUS = "status"
     private const val KEY_FINISHED_AT = "finished_at"
     private const val KEY_COMPLETED_LATE = "completed_late"
+    /** 오늘 알림이 실제로 왔는지. 알림 전에 미리 인증한 경우는 false */
+    private const val KEY_ALERTED = "alerted"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -72,6 +74,7 @@ object MissionStore {
             .putString(KEY_STATUS, MissionStatus.RUNNING.name)
             .putLong(KEY_FINISHED_AT, 0L)
             .putBoolean(KEY_COMPLETED_LATE, false)
+            .putBoolean(KEY_ALERTED, true)
             .apply()
     }
 
@@ -165,6 +168,31 @@ object MissionStore {
         prefs(context).edit()
             .putString(KEY_STATUS, status.name)
             .putLong(KEY_FINISHED_AT, finishedAt)
+            .apply()
+    }
+
+    /**
+     * 오늘의 인증 기록을 삭제했을 때 호출한다. 인증 전 상태로 되돌려 다시 인증할 수 있게 한다.
+     * - 알림이 왔던 날: 알림 시각은 그대로 둔다. 5분 안이면 타이머가 이어지고, 지났으면 늦게 인증이 된다.
+     * - 알림 전에 미리 인증했던 날: "알림 전" 상태로 돌아간다. 오늘 알림이 아직 안 왔으면 나중에 온다.
+     */
+    fun reopen(context: Context, now: Long = System.currentTimeMillis()) {
+        val mission = load(context) ?: return
+        if (mission.status != MissionStatus.COMPLETED) return
+
+        if (!prefs(context).getBoolean(KEY_ALERTED, false)) {
+            clear(context)
+            return
+        }
+
+        val stillRunning = now < mission.deadline
+        prefs(context).edit()
+            .putString(
+                KEY_STATUS,
+                (if (stillRunning) MissionStatus.RUNNING else MissionStatus.TIMED_OUT).name
+            )
+            .putLong(KEY_FINISHED_AT, if (stillRunning) 0L else mission.deadline)
+            .putBoolean(KEY_COMPLETED_LATE, false)
             .apply()
     }
 

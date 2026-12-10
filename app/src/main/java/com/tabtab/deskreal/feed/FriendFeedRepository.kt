@@ -2,7 +2,9 @@ package com.tabtab.deskreal.feed
 
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.storage.FirebaseStorage
 import com.tabtab.deskreal.auth.await
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -28,8 +30,37 @@ data class FriendFeedResult(
 )
 
 class FriendFeedRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val storage: FirebaseStorage = FirebaseStorage.getInstance()
 ) {
+    /** 내 기록의 글만 바꾼다. 빈 글이면 글 없음(null)으로 저장한다. */
+    suspend fun updateCaption(recordId: String, caption: String?) {
+        require(recordId.isNotBlank())
+        db.collection("records").document(recordId)
+            .update("caption", caption)
+            .await()
+    }
+
+    /**
+     * 내 인증 기록을 지운다. 기록 문서를 먼저 지우고, 사진 파일은 이어서 지운다.
+     * 문서가 지워지면 피드·캘린더에서 사라지므로, 사진 파일 삭제 실패는 오류로 올리지 않는다.
+     * (하트 문서는 누른 사람만 지울 수 있어서 남는다. 기록이 없으면 아무도 읽지 못한다.)
+     */
+    suspend fun deleteRecord(uid: String, recordId: String) {
+        require(uid.isNotBlank() && recordId.isNotBlank())
+        db.collection("records").document(recordId).delete().await()
+
+        for (fileName in PHOTO_FILE_NAMES) {
+            try {
+                storage.reference.child("photos/$uid/$recordId/$fileName").delete().await()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                // 파일이 없거나(before.jpg는 보통 없음) 네트워크 문제. 기록은 이미 지워졌다.
+            }
+        }
+    }
+
     suspend fun getFeed(uid: String): FriendFeedResult = coroutineScope {
         require(uid.isNotBlank())
 
@@ -99,5 +130,6 @@ class FriendFeedRepository(
     private companion object {
         const val FEED_LIMIT = 20
         const val MY_NICKNAME = "나"
+        val PHOTO_FILE_NAMES = listOf("after.jpg", "before.jpg")
     }
 }
