@@ -59,6 +59,17 @@ object MissionScheduler {
     }
 
     /**
+     * 다른 계정으로 바뀌었을 때 호출한다.
+     * 예약을 끄고, 이전 계정이 오늘 알림을 받았다는 이력도 지운다.
+     * 이력이 남아 있으면 새 계정의 첫 알림이 내일로 밀린다.
+     * (같은 계정이 다시 로그인한 경우에는 부르지 않는다)
+     */
+    fun resetForNewAccount(context: Context) {
+        disable(context)
+        prefs(context).edit().remove(KEY_LAST_FIRED_DAY).apply()
+    }
+
+    /**
      * 앱 시작 시와 재부팅 후에 호출. 켜져 있는데 예약이 없거나 지나갔으면 다시 잡는다.
      * 여러 번 불러도 알림이 중복되지 않는다.
      */
