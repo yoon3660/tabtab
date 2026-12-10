@@ -1,11 +1,14 @@
 package com.tabtab.deskreal
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,9 +16,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import com.tabtab.deskreal.auth.AuthViewModel
 import com.tabtab.deskreal.auth.CompleteProfileScreen
 import com.tabtab.deskreal.auth.LoginScreen
@@ -25,6 +30,9 @@ import com.tabtab.deskreal.calendar.CalendarViewModel
 import com.tabtab.deskreal.camera.CameraScreen
 import com.tabtab.deskreal.camera.CameraUploadViewModel
 import com.tabtab.deskreal.challenge.ChallengeTestScreen
+import com.tabtab.deskreal.challenge.MissionAlarmGate
+import com.tabtab.deskreal.challenge.MissionAlarmStatus
+import com.tabtab.deskreal.challenge.MissionArrivedDialog
 import com.tabtab.deskreal.challenge.MissionNotifier
 import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionScreen
@@ -58,6 +66,18 @@ class MainActivity : ComponentActivity() {
     private var showCamera by mutableStateOf(false)
     private var showFriendFeed by mutableStateOf(false)
 
+    // 무작위 알림 상태 (기준 사진 등록 여부와 로그인 상태에 따라 자동으로 켜고 끈다)
+    private var alarmStatus by mutableStateOf(MissionAlarmStatus.UNKNOWN)
+
+    // 앱을 쓰는 중에 알림이 도착했을 때 띄우는 팝업
+    private var showMissionPopup by mutableStateOf(false)
+
+    // 앱으로 돌아올 때마다 알림 상태를 다시 확인하기 위한 값
+    private var resumeTick by mutableIntStateOf(0)
+
+    // 알림 권한은 앱을 켠 동안 한 번만 자동으로 묻는다
+    private var askedNotificationPermission = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -73,6 +93,62 @@ class MainActivity : ComponentActivity() {
                 ) { innerPadding ->
                     val authState by authViewModel.uiState.collectAsState()
                     val uploadState by cameraUploadViewModel.uiState.collectAsState()
+                    val profileState by profileViewModel.uiState.collectAsState()
+                    val missionState by missionViewModel.uiState.collectAsState()
+
+                    // 결과는 앱으로 돌아올 때(onResume) 다시 확인한다.
+                    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission()
+                    ) { }
+
+                    // 로그인했고 기준 사진이 있으면 무작위 알림을 켜고, 로그아웃하면 끈다.
+                    // 로그인·로그아웃, 기준 사진 등록, 앱 복귀 때마다 다시 확인한다.
+                    val alarmUid = authState.currentUid.takeUnless { authState.needsProfile }
+                    LaunchedEffect(
+                        alarmUid,
+                        profileState.profile?.referencePhotoUrl,
+                        resumeTick
+                    ) {
+                        alarmStatus = MissionAlarmGate.sync(this@MainActivity, alarmUid)
+                        missionViewModel.refresh()
+
+                        if (
+                            alarmStatus == MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION &&
+                            !askedNotificationPermission
+                        ) {
+                            askedNotificationPermission = true
+                            notificationPermissionLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS
+                            )
+                        }
+                    }
+
+                    // 앱을 보고 있는 중에 알림이 도착하면 팝업을 띄우고 타이머를 바로 시작한다.
+                    LaunchedEffect(Unit) {
+                        MissionNotifier.missionStarted.collect {
+                            missionViewModel.refresh()
+
+                            val isForeground =
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                            if (
+                                isForeground &&
+                                authViewModel.uiState.value.isLoggedIn &&
+                                !showCamera
+                            ) {
+                                showMissionPopup = true
+                            }
+                        }
+                    }
+
+                    // 5분이 지나거나 인증을 마치면 팝업을 닫는다.
+                    LaunchedEffect(missionState.status, authState.isLoggedIn) {
+                        if (
+                            missionState.status != MissionStatus.RUNNING ||
+                            !authState.isLoggedIn
+                        ) {
+                            showMissionPopup = false
+                        }
+                    }
 
                     // 인증 기록이 저장되면 기존 미션을 완료 처리한다.
                     LaunchedEffect(uploadState.savedCertification) {
@@ -206,7 +282,25 @@ class MainActivity : ComponentActivity() {
                                 showCamera = true
                             },
                             onOpenFriendFeed = { showFriendFeed = true },
-                            modifier = Modifier.padding(innerPadding)
+                            modifier = Modifier.padding(innerPadding),
+                            alarmStatus = alarmStatus,
+                            onEnableNotifications = {
+                                notificationPermissionLauncher.launch(
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            }
+                        )
+                    }
+
+                    if (showMissionPopup) {
+                        MissionArrivedDialog(
+                            state = missionState,
+                            onShoot = {
+                                showMissionPopup = false
+                                cameraUploadViewModel.reset()
+                                showCamera = true
+                            },
+                            onLater = { showMissionPopup = false }
                         )
                     }
                 }
@@ -218,6 +312,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         missionViewModel.refresh()
+        resumeTick++
 
         if (missionViewModel.uiState.value.status == MissionStatus.RUNNING) {
             showMission = true

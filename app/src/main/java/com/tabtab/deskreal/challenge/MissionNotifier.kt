@@ -11,6 +11,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.tabtab.deskreal.MainActivity
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** 정리 미션 알림을 만들고 보내는 곳. */
 object MissionNotifier {
@@ -19,6 +22,14 @@ object MissionNotifier {
     const val EXTRA_OPEN_MISSION = "open_mission"
 
     private const val CHANNEL_ID = "mission"
+
+    private val _missionStarted = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+
+    /**
+     * 알림이 도착해 미션이 시작될 때마다 시작 시각을 내보낸다.
+     * 앱이 켜져 있을 때 화면을 바로 갱신하고 팝업을 띄우는 데 쓴다.
+     */
+    val missionStarted: SharedFlow<Long> = _missionStarted.asSharedFlow()
     private const val NOTIFICATION_ID = 1001
 
     /** 앱 시작 시 한 번 호출. 여러 번 불러도 문제 없음. */
@@ -92,6 +103,7 @@ object MissionNotifier {
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        _missionStarted.tryEmit(startedAt)
         return true
     }
 
