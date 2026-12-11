@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.tabtab.deskreal.camera.CAPTION_MAX_LENGTH
 import com.tabtab.deskreal.friend.FirebaseLikeRepository
 import com.tabtab.deskreal.friend.LikeState
 import com.tabtab.deskreal.friend.Liker
@@ -33,6 +34,9 @@ data class FriendFeedUiState(
     /** 하트 저장 중인 기록 ID (연타 방지) */
     val likingIds: Set<String> = emptySet(),
     val likeErrorMessage: String? = null,
+    /** 글 수정·삭제를 저장 중인 내 기록 ID */
+    val savingPostIds: Set<String> = emptySet(),
+    val postErrorMessage: String? = null,
     val likersDialog: LikersDialogState? = null
 )
 
@@ -157,6 +161,85 @@ class FriendFeedViewModel : ViewModel() {
         }
     }
 
+    /** 내 기록의 글 수정. 사진·점수·시각은 바뀌지 않는다. */
+    fun updateCaption(recordId: String, text: String) {
+        val state = _uiState.value
+        val uid = state.userId ?: return
+        if (!isCurrentRequest(uid, generation) || recordId in state.savingPostIds) return
+        if (state.posts.none { it.id == recordId && it.isMine }) return
+
+        // 인증할 때와 같은 규칙: 줄바꿈 없이 30자까지, 비어 있으면 글 없음
+        val caption = text.replace("\n", " ").replace("\r", " ").trim()
+            .take(CAPTION_MAX_LENGTH).takeIf { it.isNotEmpty() }
+
+        val requestGeneration = generation
+        _uiState.value = state.copy(
+            savingPostIds = state.savingPostIds + recordId,
+            postErrorMessage = null
+        )
+
+        viewModelScope.launch {
+            val error = try {
+                repository.updateCaption(recordId, caption)
+                null
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Log.w(TAG, "글 수정 실패", exception)
+                postMessageFor(exception, "글을 수정하지 못했어요.")
+            }
+            if (!isCurrentRequest(uid, requestGeneration)) return@launch
+            val current = _uiState.value
+            _uiState.value = current.copy(
+                posts = if (error != null) current.posts else current.posts.map {
+                    if (it.id == recordId) it.copy(caption = caption) else it
+                },
+                savingPostIds = current.savingPostIds - recordId,
+                postErrorMessage = error
+            )
+        }
+    }
+
+    /**
+     * 내 인증 기록 삭제. 사진과 기록이 지워져 캘린더에서도 사라진다.
+     * onDeleted는 삭제가 끝나면 화면을 떠난 뒤에도 꼭 호출된다 (오늘 미션을 되돌리는 데 쓴다).
+     */
+    fun deletePost(recordId: String, onDeleted: (FriendFeedPost) -> Unit) {
+        val state = _uiState.value
+        val uid = state.userId ?: return
+        if (!isCurrentRequest(uid, generation) || recordId in state.savingPostIds) return
+        val post = state.posts.firstOrNull { it.id == recordId && it.isMine } ?: return
+
+        val requestGeneration = generation
+        _uiState.value = state.copy(
+            savingPostIds = state.savingPostIds + recordId,
+            postErrorMessage = null
+        )
+
+        viewModelScope.launch {
+            val error = try {
+                repository.deleteRecord(uid, recordId)
+                null
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Log.w(TAG, "인증 기록 삭제 실패", exception)
+                postMessageFor(exception, "삭제하지 못했어요.")
+            }
+            if (error == null) onDeleted(post)
+
+            if (!isCurrentRequest(uid, requestGeneration)) return@launch
+            val current = _uiState.value
+            _uiState.value = current.copy(
+                posts = if (error != null) current.posts else current.posts.filterNot { it.id == recordId },
+                likes = if (error != null) current.likes else current.likes - recordId,
+                savingPostIds = current.savingPostIds - recordId,
+                postErrorMessage = error,
+                likersDialog = current.likersDialog?.takeIf { error != null || it.recordId != recordId }
+            )
+        }
+    }
+
     /** 내 기록에 하트 누른 친구 목록 열기 */
     fun openLikers(recordId: String) {
         val uid = _uiState.value.userId ?: return
@@ -216,6 +299,21 @@ class FriendFeedViewModel : ViewModel() {
                 "인터넷 연결을 확인하고 다시 시도해 주세요."
 
             else -> "친구 피드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    private fun postMessageFor(exception: Exception, fallback: String): String {
+        return when ((exception as? FirebaseFirestoreException)?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "$fallback 내 기록만 바꿀 수 있어요."
+
+            FirebaseFirestoreException.Code.NOT_FOUND ->
+                "이미 삭제된 기록이에요. 새로고침해 주세요."
+
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "$fallback 인터넷 연결을 확인하고 다시 시도해 주세요."
+
+            else -> "$fallback 잠시 후 다시 시도해 주세요."
         }
     }
 

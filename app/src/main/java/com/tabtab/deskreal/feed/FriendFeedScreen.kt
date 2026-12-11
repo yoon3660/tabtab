@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.tabtab.deskreal.camera.CAPTION_MAX_LENGTH
 import com.tabtab.deskreal.friend.Friend
 import com.tabtab.deskreal.friend.LikeState
 import com.tabtab.deskreal.ui.forest.ForestIcon
@@ -47,9 +48,15 @@ fun FriendFeedScreen(
     modifier: Modifier = Modifier,
     friends: List<Friend> = emptyList(),
     embedded: Boolean = false,
-    hasPendingRequests: Boolean = false
+    hasPendingRequests: Boolean = false,
+    /** 내 인증 기록을 삭제했을 때 (오늘 기록이면 다시 인증해야 하므로 미션 상태를 되돌리는 데 쓴다) */
+    onPostDeleted: (FriendFeedPost) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
+    val currentOnPostDeleted by rememberUpdatedState(onPostDeleted)
+    // 글 수정 창, 삭제 확인 창을 띄울 기록 ID
+    var editingId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
+    var deletingId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
     var selectedFriend by rememberSaveable(userId) { mutableStateOf<String?>(null) }
     DisposableEffect(viewModel, userId) { onDispose { viewModel.clear() } }
     LaunchedEffect(viewModel, userId) { viewModel.load(userId) }
@@ -123,6 +130,10 @@ fun FriendFeedScreen(
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 contentPadding = PaddingValues(bottom = 16.dp)) {
+                state.postErrorMessage?.let { message -> item {
+                    Text(message, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                } }
                 state.likeErrorMessage?.let { message -> item {
                     Text(message, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
@@ -130,7 +141,10 @@ fun FriendFeedScreen(
                 items(visiblePosts, key = { it.id }) { post ->
                     FeedPostCard(post, state.likes[post.id], post.id in state.likingIds,
                         onToggleLike = { viewModel.toggleLike(post.id) },
-                        onOpenLikers = { viewModel.openLikers(post.id) })
+                        onOpenLikers = { viewModel.openLikers(post.id) },
+                        isSaving = post.id in state.savingPostIds,
+                        onEdit = { editingId = post.id },
+                        onDelete = { deletingId = post.id })
                 }
             }
         }
@@ -142,6 +156,40 @@ fun FriendFeedScreen(
     state.likersDialog?.takeIf { isCurrentUser }?.let {
         LikersDialog(it, viewModel::closeLikers)
     }
+    posts.firstOrNull { it.id == editingId && it.isMine }?.let { post ->
+        CaptionEditDialog(post.caption.orEmpty(), onDismiss = { editingId = null }) { text ->
+            editingId = null
+            viewModel.updateCaption(post.id, text)
+        }
+    }
+    posts.firstOrNull { it.id == deletingId && it.isMine }?.let { post ->
+        AlertDialog(onDismissRequest = { deletingId = null }, containerColor = ForestPalette.Background,
+            title = { Text("인증을 삭제할까요?", color = ForestPalette.Ink) },
+            text = { Text("사진과 기록이 지워지고 캘린더에서도 사라져요. 되돌릴 수 없어요.\n" +
+                "오늘 인증이라면 다시 인증해야 해요.", color = ForestPalette.Muted) },
+            confirmButton = { TextButton(onClick = {
+                deletingId = null
+                viewModel.deletePost(post.id) { deleted -> currentOnPostDeleted(deleted) }
+            }) { Text("삭제", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingId = null }) { Text("취소") } })
+    }
+}
+
+@Composable
+private fun CaptionEditDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable(initial) { mutableStateOf(initial) }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = ForestPalette.Background,
+        title = { Text("글 수정", color = ForestPalette.Ink) },
+        text = {
+            OutlinedTextField(value = text,
+                onValueChange = { text = it.replace("\n", " ").replace("\r", " ").take(CAPTION_MAX_LENGTH) },
+                singleLine = true, placeholder = { Text("오늘의 책상에 한마디") },
+                supportingText = { Text("${text.length}/$CAPTION_MAX_LENGTH") },
+                modifier = Modifier.fillMaxWidth())
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) },
+            enabled = text.trim() != initial.trim()) { Text("저장") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } })
 }
 
 @Composable
@@ -167,7 +215,8 @@ private fun FriendFilter(nickname: String, isSelected: Boolean, all: Boolean = f
 
 @Composable
 private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boolean,
-                         onToggleLike: () -> Unit, onOpenLikers: () -> Unit) {
+                         onToggleLike: () -> Unit, onOpenLikers: () -> Unit,
+                         isSaving: Boolean = false, onEdit: () -> Unit = {}, onDelete: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .border(1.dp, ForestPalette.Line, RoundedCornerShape(20.dp))) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -189,6 +238,21 @@ private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boole
                 Text(Instant.ofEpochMilli(post.takenAtMillis).atZone(ZoneId.systemDefault())
                     .format(feedTimeFormatter), style = MaterialTheme.typography.labelSmall,
                     color = ForestPalette.Muted)
+            }
+            // 내 글만: 글 수정, 삭제
+            if (post.isMine) Box {
+                var menuOpen by remember { mutableStateOf(false) }
+                if (isSaving) CircularProgressIndicator(Modifier.padding(10.dp).size(18.dp),
+                    color = ForestPalette.Green, strokeWidth = 2.dp)
+                else IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)
+                    .semantics { contentDescription = "내 글 메뉴" }) {
+                    Text("⋮", fontSize = 20.sp, color = ForestPalette.Muted)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("글 수정") }, onClick = { menuOpen = false; onEdit() })
+                    DropdownMenuItem(text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
+                        onClick = { menuOpen = false; onDelete() })
+                }
             }
         }
         SubcomposeAsyncImage(model = post.photoUrl,
