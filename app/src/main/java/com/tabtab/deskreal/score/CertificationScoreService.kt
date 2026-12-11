@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class CertificationScoreService(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val storage: FirebaseStorage = FirebaseStorage.getInstance(),
-    private val calculator: ScoreCalculator = SimpleScoreCalculator()
+    private val calculator: ScoreCalculator = DeskVisibilityScoreCalculator()
 ) {
     suspend fun calculateOrNull(
         context: Context,
