@@ -25,7 +25,7 @@ import java.util.Locale
 
 @Composable
 fun HomeScreen(
-    state:HomeUiState,mission:MissionUiState,notificationsEnabled:Boolean,
+    state:HomeUiState,mission:MissionUiState,notificationsEnabled:Boolean,alarmToday:Boolean=true,
     onCamera:()->Unit,onReference:()->Unit,onHistory:()->Unit,onOpenRecord:()->Unit,onFriends:()->Unit,
     onEnableNotifications:()->Unit,onRetry:()->Unit,modifier:Modifier=Modifier
 ) {
@@ -59,7 +59,9 @@ fun HomeScreen(
                 )
                 else -> ForestTaskCard(
                     title="지금의 책상을 남겨보세요.",
-                    message=if(mission.status==MissionStatus.READY) "오늘의 알림은 무작위 시간에 도착해요." else null,
+                    message=if(mission.status==MissionStatus.READY)
+                        (if(alarmToday) "오늘의 알림은 무작위 시간에 도착해요." else "오늘은 알림이 없어요. 하루 한 번, 언제든 인증할 수 있어요.")
+                    else null,
                     action="지금 인증하기",icon="camera",onClick=onCamera
                 )
             }

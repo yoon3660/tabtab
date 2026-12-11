@@ -9,25 +9,26 @@ import com.google.firebase.auth.FirebaseAuth
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import kotlin.random.Random
 
 /**
- * 하루에 한 번, 정해진 시간대 안의 무작위 시각에 미션 알림을 예약한다.
+ * 하루에 한 번, 사용자가 정한 요일과 시간대 안의 무작위 시각에 미션 알림을 예약한다.
+ * 요일과 시간대는 [MissionAlarmSettings]이고, 설정이 없으면 매일 09:00~21:00이다.
  *
- * - 알림이 울리면 다음 날의 무작위 시각으로 다시 예약한다.
+ * - 알림이 울리면 다음 알림일의 무작위 시각으로 다시 예약한다.
  * - 기기를 재부팅하면 예약이 사라지므로 BootReceiver에서 다시 예약한다.
  * - 정확한 시각 알람이 아니라서 몇 분 정도 늦게 울릴 수 있다 (별도 권한이 필요 없는 방식).
  */
 object MissionScheduler {
 
-    /** 알림이 올 수 있는 시간대: 09:00 ~ 21:00 */
-    private const val START_HOUR = 9
-    private const val END_HOUR = 21
-
     private const val PREFS = "mission_schedule"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_NEXT_AT = "next_at"
     private const val KEY_LAST_FIRED_DAY = "last_fired_day"
+
+    // 지금 예약에 쓰는 요일·시간대. 계정을 몰라도 알람을 다시 잡을 수 있도록 여기에도 복사해 둔다.
+    private const val KEY_DAYS = "window_days"
+    private const val KEY_START = "window_start"
+    private const val KEY_END = "window_end"
 
     private const val REQUEST_DAILY = 1
     private const val REQUEST_TEST = 2
@@ -48,6 +49,42 @@ object MissionScheduler {
     fun enable(context: Context) {
         prefs(context).edit().putBoolean(KEY_ENABLED, true).apply()
         scheduleNext(context)
+    }
+
+    /**
+     * 사용자 설정대로 알림을 켜거나 끈다. 여러 번 불러도 알림이 중복되지 않는다.
+     * - 꺼져 있거나 요일이 없으면 예약을 지운다.
+     * - 요일·시간대가 바뀌었으면 새 설정으로 다음 알림 시각을 다시 고른다.
+     * - 그대로면 이미 잡힌 시각을 유지한다.
+     */
+    fun applySettings(context: Context, settings: MissionAlarmSettings) {
+        val wanted = settings.sanitized()
+        if (!wanted.isActive) {
+            disable(context)
+            return
+        }
+        val changed = readWindow(context) != wanted
+        writeWindow(context, wanted)
+        if (isEnabled(context) && !changed) ensureScheduled(context) else enable(context)
+    }
+
+    private fun readWindow(context: Context): MissionAlarmSettings {
+        val p = prefs(context)
+        val default = MissionAlarmSettings()
+        return MissionAlarmSettings(
+            enabled = true,
+            days = MissionAlarmSettings.daysFromMask(p.getInt(KEY_DAYS, default.daysMask)),
+            startMinute = p.getInt(KEY_START, default.startMinute),
+            endMinute = p.getInt(KEY_END, default.endMinute)
+        ).sanitized()
+    }
+
+    private fun writeWindow(context: Context, window: MissionAlarmSettings) {
+        prefs(context).edit()
+            .putInt(KEY_DAYS, window.daysMask)
+            .putInt(KEY_START, window.startMinute)
+            .putInt(KEY_END, window.endMinute)
+            .apply()
     }
 
     fun disable(context: Context) {
@@ -100,39 +137,11 @@ object MissionScheduler {
         val now = ZonedDateTime.now(ZoneId.systemDefault())
         val firedToday =
             prefs(context).getLong(KEY_LAST_FIRED_DAY, -1L) == now.toLocalDate().toEpochDay()
-        val next = pickNextTime(now, skipToday = firedToday)
+        val next = readWindow(context).pickNextTime(now, skipToday = firedToday)
         android.util.Log.d("MissionScheduler", "다음 알림 예정: ${java.time.Instant.ofEpochMilli(next).atZone(now.zone)}")
 
         prefs(context).edit().putLong(KEY_NEXT_AT, next).apply()
         setAlarm(context, next, REQUEST_DAILY, isTest = false)
-    }
-
-    /**
-     * 오늘 시간대가 아직 남아 있으면 오늘 남은 시간 중에서,
-     * 아니면(또는 오늘 이미 울렸으면) 내일 시간대에서 무작위 시각을 고른다.
-     */
-    private fun pickNextTime(now: ZonedDateTime, skipToday: Boolean): Long {
-        val zone = now.zone
-        val today = now.toLocalDate()
-
-        if (!skipToday) {
-            val windowStart = today.atTime(START_HOUR, 0).atZone(zone)
-            val windowEnd = today.atTime(END_HOUR, 0).atZone(zone)
-            val earliest = now.plusMinutes(1)
-            val from = if (earliest.isAfter(windowStart)) earliest else windowStart
-            if (from.isBefore(windowEnd)) {
-                return Random.nextLong(
-                    from.toInstant().toEpochMilli(),
-                    windowEnd.toInstant().toEpochMilli()
-                )
-            }
-        }
-
-        val tomorrow = today.plusDays(1)
-        return Random.nextLong(
-            tomorrow.atTime(START_HOUR, 0).atZone(zone).toInstant().toEpochMilli(),
-            tomorrow.atTime(END_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
-        )
     }
 
     private fun setAlarm(context: Context, triggerAt: Long, requestCode: Int, isTest: Boolean) {
