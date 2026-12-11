@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +38,7 @@ import com.tabtab.deskreal.challenge.*
 import com.tabtab.deskreal.feed.*
 import com.tabtab.deskreal.friend.*
 import com.tabtab.deskreal.profile.*
+import com.tabtab.deskreal.score.ScoreTestScreen
 
 
 @Composable
@@ -96,7 +99,7 @@ private fun ForestSignedIn(
         val manager=context.getSystemService(NotificationManager::class.java)
         val channel=manager.getNotificationChannel("mission")
         return MissionNotifier.hasPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-            (channel==null || channel.importance!=NotificationManager.IMPORTANCE_NONE)
+                (channel==null || channel.importance!=NotificationManager.IMPORTANCE_NONE)
     }
     var notificationsEnabled by remember { mutableStateOf(notificationsAllowed()) }
     val permissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -182,7 +185,8 @@ private fun ForestSignedIn(
     val root=page==null
     Scaffold(
         containerColor=if(page=="camera") Color.Black else ForestPalette.Background,
-        topBar={ if(root) ForestTopBar(home.profile?.nickname.orEmpty(),onProfile={page="profile"}) },
+        topBar={ if(root) ForestTopBar(home.profile?.nickname.orEmpty(),onProfile={page="profile"},
+            onLogoLongPress={page="scoretest"}) },
         bottomBar={ if(root) ForestBottomBar(tab,home.pendingRequests>0) { tab=it; popup=false } }
     ) { padding ->
         val modifier=Modifier.padding(padding)
@@ -203,6 +207,8 @@ private fun ForestSignedIn(
                 monthlyRecordCount=home.monthlyRecordCount,friendCount=home.friends.size
             )
             "friends" -> FriendScreen(friendViewModel,onBack={page=friendsReturnTo},modifier=modifier)
+            // 개발·시연용 메뉴: 홈 위쪽의 "DeskReal" 글자를 길게 누르면 열린다.
+            "scoretest" -> ScoreTestScreen(onBack={page=null},modifier=modifier)
             else -> when(tab) {
                 "history" -> CalendarScreen(calendarViewModel,onBack={tab="home"},modifier=modifier,embedded=true)
                 "friends" -> FriendFeedScreen(
@@ -257,12 +263,14 @@ private fun ForestSignedIn(
 }
 
 @Composable
-private fun ForestTopBar(nickname:String,onProfile:()->Unit) {
+private fun ForestTopBar(nickname:String,onProfile:()->Unit,onLogoLongPress:()->Unit={}) {
+    val currentLongPress by rememberUpdatedState(onLogoLongPress)
     Surface(color=ForestPalette.Background) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal=24.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             ForestIcon("scan",Modifier.size(23.dp),ForestPalette.Green)
-            Text("DeskReal",fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp,modifier=Modifier.weight(1f))
+            Text("DeskReal",fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp,
+                modifier=Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onLongPress={ currentLongPress() }) })
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick=onProfile)
                 .semantics { contentDescription="내 프로필" },contentAlignment=Alignment.Center) {
                 ForestAvatar(nickname,size=36.dp)
