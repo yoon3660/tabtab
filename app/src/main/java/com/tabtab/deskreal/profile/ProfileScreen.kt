@@ -284,28 +284,14 @@ fun ProfileScreen(
                                 Text("저장 중…")
                             }
                         } else {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val granted = ContextCompat.checkSelfPermission(
-                                            context, Manifest.permission.CAMERA
-                                        ) == PackageManager.PERMISSION_GRANTED
-
-                                        if (granted) {
-                                            launchCamera()
-                                        } else {
-                                            cameraPermission.launch(Manifest.permission.CAMERA)
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f).heightIn(min = 50.dp)
-                                ) {
-                                    ForestIcon("camera", Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("사진 찍기")
+                            // 등록/변경: 카메라로 찍기 또는 갤러리에서 고르기
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                                        PackageManager.PERMISSION_GRANTED
+                                    if (granted) launchCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
+                                }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
+                                    ForestIcon("camera", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("사진 찍기")
                                 }
 
                                 OutlinedButton(

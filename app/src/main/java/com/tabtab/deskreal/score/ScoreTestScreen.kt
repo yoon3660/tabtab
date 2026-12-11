@@ -49,10 +49,13 @@ fun ScoreTestScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val calculator = remember { SimpleScoreCalculator() }
+    // 비교용 새 방식. 실제 인증 점수에는 아직 쓰지 않는다
+    val visibilityCalculator = remember { DeskVisibilityScoreCalculator() }
 
     var reference by remember { mutableStateOf<Bitmap?>(null) }
     var mission by remember { mutableStateOf<Bitmap?>(null) }
     var score by remember { mutableStateOf<ScoreDetail?>(null) }
+    var visibility by remember { mutableStateOf<DeskVisibilityMeter.Result?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val imageOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -62,7 +65,7 @@ fun ScoreTestScreen(
     ) { uri ->
         if (uri != null) scope.launch {
             runCatching { loadBitmap(context, uri) }
-                .onSuccess { reference = it; score = null; error = null }
+                .onSuccess { reference = it; score = null; visibility = null; error = null }
                 .onFailure { error = "사진을 불러오지 못했어요" }
         }
     }
@@ -71,7 +74,7 @@ fun ScoreTestScreen(
     ) { uri ->
         if (uri != null) scope.launch {
             runCatching { loadBitmap(context, uri) }
-                .onSuccess { mission = it; score = null; error = null }
+                .onSuccess { mission = it; score = null; visibility = null; error = null }
                 .onFailure { error = "사진을 불러오지 못했어요" }
         }
     }
@@ -114,12 +117,14 @@ fun ScoreTestScreen(
                 val b = mission
                 if (a != null && b != null) scope.launch {
                     score = calculator.measure(a, b)
+                    visibility = visibilityCalculator.measure(a, b)
                 }
             }
         ) { Text("점수 계산") }
 
         Spacer(Modifier.height(16.dp))
         score?.let {
+            Text("기존 방식", style = MaterialTheme.typography.titleSmall)
             Text("${it.score}점", style = MaterialTheme.typography.displayMedium)
             // 점수 구간을 맞출 때 참고하는 값
             Text(
@@ -127,6 +132,25 @@ fun ScoreTestScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Spacer(Modifier.height(16.dp))
+            Text("새 방식 (책상 노출, 비교용)", style = MaterialTheme.typography.titleSmall)
+            val v = visibility
+            if (v == null) {
+                Text("기준 사진에서 책상을 찾지 못했어요", color = MaterialTheme.colorScheme.error)
+            } else {
+                Text("${v.score}점", style = MaterialTheme.typography.displayMedium)
+                Text(
+                    text = "새로 가려진 책상 %.1f%% · 늘어난 윤곽선 %.1f%%p".format(v.coveredPercent, v.addedEdgePercent),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "책상 보임 기준 %.0f%% → 오늘 %.0f%%".format(v.reference.visible * 100, v.mission.visible * 100),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)

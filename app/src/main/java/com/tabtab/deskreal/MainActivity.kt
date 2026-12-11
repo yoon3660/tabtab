@@ -46,7 +46,13 @@ class MainActivity:ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        MissionNotifier.isAppInForeground = true
         mission.refresh()
+    }
+
+    override fun onPause() {
+        MissionNotifier.isAppInForeground = false
+        super.onPause()
     }
     override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent)

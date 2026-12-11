@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -63,14 +64,14 @@ fun ForestIcon(name: String, modifier: Modifier = Modifier, tint: Color = Forest
                 path(7f to 7f,9f to 3f,15f to 3f,17f to 7f)
                 drawCircle(tint,4f*u,p(12f,14f),style=stroke)
             }
-            "heart" -> drawPath(Path().apply {
+            "heart", "heartFilled" -> drawPath(Path().apply {
                 moveTo(12f*u,21f*u)
                 cubicTo(9f*u,18f*u,2f*u,13f*u,2f*u,8f*u)
                 cubicTo(2f*u,2f*u,9f*u,1f*u,12f*u,6f*u)
                 cubicTo(15f*u,1f*u,22f*u,2f*u,22f*u,8f*u)
                 cubicTo(22f*u,13f*u,15f*u,18f*u,12f*u,21f*u)
                 close()
-            },tint,style=stroke)
+            }, tint, style = if (name == "heartFilled") Fill else stroke)
             "lock" -> {
                 drawRoundRect(tint,p(5f,10f),Size(14f*u,11f*u),CornerRadius(2f*u),style=stroke)
                 drawArc(tint,180f,180f,false,p(8f,2f),Size(8f*u,15f*u),style=stroke)
