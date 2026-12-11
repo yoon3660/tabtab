@@ -20,7 +20,6 @@ import com.tabtab.deskreal.profile.ProfileViewModel
 import com.tabtab.deskreal.ui.forest.ForestApp
 import com.tabtab.deskreal.ui.forest.HomeViewModel
 import com.tabtab.deskreal.ui.theme.DeskRealTheme
-import com.tabtab.deskreal.score.ScoreTestScreen
 
 class MainActivity:ComponentActivity() {
     private val auth:AuthViewModel by viewModels()
@@ -40,7 +39,7 @@ class MainActivity:ComponentActivity() {
         consumeNotification(intent)
         setContent {
             DeskRealTheme {
-                ScoreTestScreen(onBack = { finish() })
+                ForestApp(auth, mission, calendar, profile, friends, feed, camera, home, notificationOpen)
             }
         }
     }

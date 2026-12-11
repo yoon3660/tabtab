@@ -75,7 +75,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.tabtab.deskreal.score.SimpleScoreCalculator
+import com.tabtab.deskreal.score.DeskVisibilityScoreCalculator
 import com.tabtab.deskreal.score.loadBitmap
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -132,7 +132,7 @@ fun CameraScreen(
     // 비교 화면에 보여 줄 점수. 보여 준 값을 그대로 저장한다.
     var shownScore by remember(photoPath) { mutableStateOf<Int?>(null) }
     var isScoring by remember(photoPath) { mutableStateOf(false) }
-    val scoreCalculator = remember { SimpleScoreCalculator() }
+    val scoreCalculator = remember { DeskVisibilityScoreCalculator() }
 
     var hasPermission by remember {
         mutableStateOf(
