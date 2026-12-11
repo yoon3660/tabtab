@@ -208,7 +208,7 @@ private fun ForestSignedIn(
             )
             "friends" -> FriendScreen(friendViewModel,onBack={page=friendsReturnTo},modifier=modifier)
             // 개발·시연용 메뉴: 홈 위쪽의 "DeskReal" 글자를 길게 누르면 열린다.
-            "scoretest" -> ScoreTestScreen(onBack={page="null"},modifier=modifier)
+            "scoretest" -> ScoreTestScreen(onBack={page=null},modifier=modifier)
             else -> when(tab) {
                 "history" -> CalendarScreen(calendarViewModel,onBack={tab="home"},modifier=modifier,embedded=true)
                 "friends" -> FriendFeedScreen(friendFeedViewModel,uid,onBack={tab="home"},onOpenFriends={friendsReturnTo=null;page="friends"},
