@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import com.tabtab.deskreal.feed.LikersDialogState
 
 data class CalendarUiState(
     val month: YearMonth = YearMonth.now(),
@@ -26,7 +27,8 @@ data class CalendarUiState(
     val errorMessage: String? = null,
     val selectedLikeCount: Int? = null,
     val isSavingVisibility: Boolean = false,
-    val visibilityError: String? = null
+    val visibilityError: String? = null,
+    val likersDialog: LikersDialogState? = null
 ) {
     val canGoNext: Boolean get() = month.isBefore(YearMonth.now())
     val selectedRecord: CertificationRecord? get() = selectedDate?.let { records[it] }
@@ -48,6 +50,9 @@ class CalendarViewModel : ViewModel() {
     private val authListener = FirebaseAuth.AuthStateListener {
         if (ownerUid != null && ownerUid != it.currentUser?.uid) clear()
     }
+
+    private var likersJob: Job? = null
+
     init { auth.addAuthStateListener(authListener) }
 
     fun refresh() = loadMonth(_uiState.value.month, keepSelection = true)
@@ -59,6 +64,7 @@ class CalendarViewModel : ViewModel() {
 
     /** 이전 계정의 데이터와 진행 중인 화면 작업을 지운다. */
     fun clear() {
+        closeLikers()
         generation++
         loadGeneration++
         ownerUid = null
@@ -118,6 +124,7 @@ class CalendarViewModel : ViewModel() {
     }
 
     private fun loadSelectedLikes() {
+        closeLikers()
         likeJob?.cancel()
         _uiState.update { it.copy(selectedLikeCount = null) }
         val uid = ownerUid ?: return
@@ -143,6 +150,7 @@ class CalendarViewModel : ViewModel() {
     private fun loadMonth(month: YearMonth, keepSelection: Boolean = false, selectedDate: LocalDate? = null) {
         // 저장 중 시작한 이전 값의 조회가 방금 바꾼 공개 상태를 덮지 않도록 한다.
         if (_uiState.value.isSavingVisibility) return
+        closeLikers()
         val uid = auth.currentUser?.uid ?: run { clear(); return }
         if (ownerUid != uid) { clear(); ownerUid = uid }
         loadJob?.cancel()
@@ -184,4 +192,50 @@ class CalendarViewModel : ViewModel() {
         super.onCleared()
     }
     private companion object { const val TAG = "CalendarViewModel" }
+
+    fun openLikers() {
+        val uid = ownerUid ?: return
+        val token = generation
+        val state = _uiState.value
+        val record = state.selectedRecord ?: return
+        if (!isCurrent(uid, token) || !record.isPublic ||
+            state.isLoading || state.isSavingVisibility
+        ) return
+
+        closeLikers()
+        _uiState.update { it.copy(likersDialog = LikersDialogState(record.id)) }
+
+        likersJob = viewModelScope.launch {
+            val result = try {
+                LikersDialogState(
+                    recordId = record.id,
+                    isLoading = false,
+                    likers = likeRepository.getLikers(record.id)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "하트 누른 친구 조회 실패", e)
+                LikersDialogState(
+                    recordId = record.id,
+                    isLoading = false,
+                    errorMessage = "하트 누른 친구를 불러오지 못했어요."
+                )
+            }
+
+            if (!isCurrent(uid, token)) return@launch
+            _uiState.update { current ->
+                if (current.likersDialog?.recordId == record.id &&
+                    current.selectedRecord?.id == record.id &&
+                    current.selectedRecord?.isPublic == true
+                ) current.copy(likersDialog = result) else current
+            }
+        }
+    }
+
+    fun closeLikers() {
+        likersJob?.cancel()
+        likersJob = null
+        _uiState.update { it.copy(likersDialog = null) }
+    }
 }

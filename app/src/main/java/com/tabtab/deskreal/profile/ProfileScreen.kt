@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -30,6 +31,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil3.compose.SubcomposeAsyncImage
+import com.tabtab.deskreal.challenge.MissionScheduler
+import com.tabtab.deskreal.challenge.MissionStatus
+import com.tabtab.deskreal.challenge.MissionStore
 import com.tabtab.deskreal.ui.forest.ForestAvatar
 import com.tabtab.deskreal.ui.forest.ForestIcon
 import com.tabtab.deskreal.ui.forest.ForestPalette
@@ -128,6 +132,49 @@ fun ProfileScreen(
                                 Text(if (notificationsEnabled) "알림 설정" else "알림 켜기")
                             }
                         }
+
+                        // 테스트가 끝나면 이 버튼과 아래 안내를 삭제하세요.
+                        OutlinedButton(
+                            onClick = {
+                                val mission = MissionStore.load(context)
+
+                                if (
+                                    mission?.status ==
+                                    MissionStatus.COMPLETED
+                                ) {
+                                    Toast.makeText(
+                                        context,
+                                        "오늘 이미 인증했어요. 다른 테스트 계정을 사용해 주세요.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } else {
+                                    MissionScheduler.scheduleTest(
+                                        context,
+                                        10_000L
+                                    )
+
+                                    Toast.makeText(
+                                        context,
+                                        "10초 뒤 테스트 알림이 와요.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            enabled = !busy &&
+                                    notificationsEnabled &&
+                                    !profile.referencePhotoUrl.isNullOrBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                        ) {
+                            Text("10초 뒤 테스트 알림")
+                        }
+
+                        Text(
+                            text = "기준 사진과 알림 권한이 필요해요.",
+                            color = ForestPalette.Muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
                 item {
@@ -163,7 +210,7 @@ fun ProfileScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = {
                                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                                        PackageManager.PERMISSION_GRANTED
+                                            PackageManager.PERMISSION_GRANTED
                                     if (granted) launchCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
                                 }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
                                     ForestIcon("camera", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("사진 찍기")

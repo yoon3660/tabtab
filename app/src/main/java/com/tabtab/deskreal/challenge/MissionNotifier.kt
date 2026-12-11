@@ -24,6 +24,10 @@ object MissionNotifier {
 
     private const val CHANNEL_ID = "mission"
 
+    private const val QUIET_CHANNEL_ID = "mission_quiet"
+
+    internal var isAppInForeground = false
+
     private val _missionStarted = MutableSharedFlow<Long>(extraBufferCapacity = 1)
 
     /**
@@ -35,15 +39,25 @@ object MissionNotifier {
 
     /** 앱 시작 시 한 번 호출. 여러 번 불러도 문제 없음. */
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(
+        val manager = context.getSystemService(NotificationManager::class.java)
+
+        val missionChannel = NotificationChannel(
             CHANNEL_ID,
             "책상 인증",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "무작위 시간에 도착하는 책상 사진 인증 알림"
         }
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(channel)
+
+        val quietChannel = NotificationChannel(
+            QUIET_CHANNEL_ID,
+            "앱 사용 중 책상 인증",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "앱을 사용 중일 때 알림창에 조용히 남기는 책상 인증 알림"
+        }
+
+        manager.createNotificationChannels(listOf(missionChannel, quietChannel))
     }
 
     fun hasPermission(context: Context): Boolean =
@@ -87,11 +101,11 @@ object MissionNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val channelId = if (isAppInForeground) QUIET_CHANNEL_ID else CHANNEL_ID
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("지금, DeskReal!")
             .setContentText("지금의 책상을 5분 안에 담아주세요.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             // 알림에 남은 시간을 카운트다운으로 표시
