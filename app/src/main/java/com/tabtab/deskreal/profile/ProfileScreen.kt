@@ -419,7 +419,7 @@ private fun NotificationBell(
     ) {
         ForestIcon(
             "bell",
-            Modifier.size(22.dp),
+            Modifier.size(25.dp),
             tint = if (notificationsEnabled) ForestPalette.Ink else ForestPalette.Muted
         )
         if (!notificationsEnabled) {
