@@ -183,6 +183,10 @@ private fun ForestSignedIn(
         }
     }
     val root=page==null
+    // 오늘 무작위 알림이 오는 날인지 (홈 문구용). 설정을 저장하면 resumeTick이 바뀌어 다시 계산한다.
+    val alarmToday=remember(uid,resumeTick) {
+        MissionAlarmSettingsStore.load(context,uid).let { it.isActive && java.time.LocalDate.now().dayOfWeek in it.days }
+    }
     Scaffold(
         containerColor=if(page=="camera") Color.Black else ForestPalette.Background,
         topBar={ if(root) ForestTopBar(home.profile?.nickname.orEmpty(),onProfile={page="profile"},
@@ -204,7 +208,9 @@ private fun ForestSignedIn(
                     cameraUploadViewModel.reset(); authViewModel.logout(); profileViewModel.load()
                 },onOpenFriends={ friendsReturnTo="profile";page="friends" },onBack={page=null},modifier=modifier,
                 onOpenNotificationSettings=openNotifications,notificationsEnabled=notificationsEnabled,
-                monthlyRecordCount=home.monthlyRecordCount,friendCount=home.friends.size
+                monthlyRecordCount=home.monthlyRecordCount,friendCount=home.friends.size,
+                // 요일·시간대를 저장하면 알림을 새 설정으로 다시 예약한다.
+                onAlarmSettingsChanged={ resumeTick++ }
             )
             "friends" -> FriendScreen(friendViewModel,onBack={page=friendsReturnTo},modifier=modifier)
             // 개발·시연용 메뉴: 홈 위쪽의 "DeskReal" 글자를 길게 누르면 열린다.
@@ -225,7 +231,7 @@ private fun ForestSignedIn(
                     hasPendingRequests = home.pendingRequests > 0
                 )
                 else -> HomeScreen(
-                    state=home,mission=mission,notificationsEnabled=notificationsEnabled,onCamera=openCamera,
+                    state=home,mission=mission,notificationsEnabled=notificationsEnabled,alarmToday=alarmToday,onCamera=openCamera,
                     onReference={page="profile"},onHistory={tab="history"},
                     onOpenRecord={home.latest?.let {calendarViewModel.openDate(it.date)};tab="history"},onFriends={tab="friends"},
                     onEnableNotifications=openNotifications,onRetry={homeViewModel.bind(uid,force=true)},modifier=modifier

@@ -82,6 +82,18 @@ fun ForestIcon(name: String, modifier: Modifier = Modifier, tint: Color = Forest
             "edit" -> { path(4f to 16f,16f to 4f,20f to 8f,8f to 20f,3f to 21f,4f to 16f); line(13f,7f,17f,11f) }
             "back" -> path(15f to 5f,8f to 12f,15f to 19f)
             "arrow" -> { line(4f,12f,20f,12f); path(14f to 6f,20f to 12f,14f to 18f) }
+            "bell" -> {
+                drawPath(Path().apply {
+                    moveTo(5f*u,17f*u)
+                    cubicTo(6.6f*u,15.6f*u,7f*u,13.4f*u,7f*u,10f*u)
+                    cubicTo(7f*u,6.6f*u,9.2f*u,4.6f*u,12f*u,4.6f*u)
+                    cubicTo(14.8f*u,4.6f*u,17f*u,6.6f*u,17f*u,10f*u)
+                    cubicTo(17f*u,13.4f*u,17.4f*u,15.6f*u,19f*u,17f*u)
+                    close()
+                },tint,style=stroke)
+                line(12f,2.6f,12f,4.6f)
+                drawArc(tint,0f,180f,false,p(9.6f,16.6f),Size(4.8f*u,4.8f*u),style=stroke)
+            }
             "scan" -> {
                 path(3f to 8f,3f to 3f,8f to 3f); path(16f to 3f,21f to 3f,21f to 8f)
                 path(21f to 16f,21f to 21f,16f to 21f); path(8f to 21f,3f to 21f,3f to 16f)

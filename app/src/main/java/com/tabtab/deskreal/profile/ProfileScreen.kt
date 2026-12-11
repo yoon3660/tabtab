@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil3.compose.SubcomposeAsyncImage
+import com.google.firebase.auth.FirebaseAuth
+import com.tabtab.deskreal.challenge.AlarmSettingsCard
 import com.tabtab.deskreal.challenge.MissionScheduler
 import com.tabtab.deskreal.challenge.MissionStatus
 import com.tabtab.deskreal.challenge.MissionStore
@@ -51,7 +54,9 @@ fun ProfileScreen(
     onOpenNotificationSettings: (() -> Unit)? = null,
     notificationsEnabled: Boolean = true,
     monthlyRecordCount: Int? = null,
-    friendCount: Int? = null
+    friendCount: Int? = null,
+    /** 무작위 알림 요일·시간대를 저장했을 때 (알림을 새 설정으로 다시 예약하는 데 쓴다) */
+    onAlarmSettingsChanged: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     var confirmLogout by remember { mutableStateOf(false) }
@@ -120,7 +125,7 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = onBack,
                     enabled = !busy,
@@ -129,6 +134,16 @@ fun ProfileScreen(
                     ForestIcon("back")
                 }
                 Text("내 프로필", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.weight(1f))
+                // 시스템 알림 설정(권한). 무작위 알림 요일·시간대와는 별개다.
+                // 길게 누르면 10초 뒤 테스트 알림 (개발용)
+                onOpenNotificationSettings?.let { action ->
+                    NotificationBell(
+                        notificationsEnabled = notificationsEnabled,
+                        onClick = action,
+                        onLongPress = { scheduleNotificationTest() }
+                    )
+                }
             }
         }
 
@@ -179,44 +194,6 @@ fun ProfileScreen(
                     ) {
                         ProfileStat(monthlyRecordCount?.toString() ?: "—", "이번 달 기록")
                         ProfileStat(friendCount?.toString() ?: "—", "친구")
-                    }
-                }
-
-                item {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .background(ForestPalette.Panel, RoundedCornerShape(20.dp))
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "미션 알림",
-                                modifier = Modifier.weight(1f).pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onLongPress = { scheduleNotificationTest() }
-                                    )
-                                },
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                if (notificationsEnabled) "켜짐" else "꺼짐",
-                                color = ForestPalette.Muted,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-
-                        onOpenNotificationSettings?.let { action ->
-                            OutlinedButton(
-                                onClick = action,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (notificationsEnabled) "알림 설정" else "알림 켜기")
-                            }
-                        }
                     }
                 }
 
@@ -327,6 +304,13 @@ fun ProfileScreen(
                         }
                     }
                 }
+
+                // 기준 사진을 등록하기 전에도 미리 정할 수 있고, 등록한 뒤에도 같은 카드에서 바꾼다.
+                item {
+                    FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+                        AlarmSettingsCard(uid = uid, onSaved = onAlarmSettingsChanged)
+                    }
+                }
             }
 
             else -> item {
@@ -413,6 +397,37 @@ fun ProfileScreen(
                 TextButton(onClick = { confirmLogout = false }) { Text("취소") }
             }
         )
+    }
+}
+
+/** 프로필 오른쪽 위의 작은 종 버튼. 알림이 꺼져 있으면 빨간 점이 붙는다. */
+@Composable
+private fun NotificationBell(
+    notificationsEnabled: Boolean,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val description = if (notificationsEnabled) "알림 설정" else "알림이 꺼져 있어요. 알림 켜기"
+    Box(
+        Modifier.size(44.dp)
+            .clip(CircleShape)
+            .pointerInput(onClick, onLongPress) {
+                detectTapGestures(onTap = { onClick() }, onLongPress = { onLongPress() })
+            }
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        ForestIcon(
+            "bell",
+            Modifier.size(22.dp),
+            tint = if (notificationsEnabled) ForestPalette.Ink else ForestPalette.Muted
+        )
+        if (!notificationsEnabled) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp)
+                    .size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape)
+            )
+        }
     }
 }
 

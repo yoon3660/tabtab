@@ -157,6 +157,9 @@ fun ChallengeTestScreen(
                 MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION ->
                     "알림 권한을 허용하면 미션 알림이 시작돼요."
 
+                MissionAlarmStatus.TURNED_OFF ->
+                    "꺼짐 · 프로필에서 다시 켤 수 있어요."
+
                 MissionAlarmStatus.LOGGED_OUT -> "꺼짐"
                 MissionAlarmStatus.UNKNOWN -> "확인하는 중이에요."
             },

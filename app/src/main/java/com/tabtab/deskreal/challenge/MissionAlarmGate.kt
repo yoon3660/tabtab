@@ -21,15 +21,19 @@ enum class MissionAlarmStatus {
     /** 기준 사진은 있지만 알림 권한이 없음 */
     NEEDS_NOTIFICATION_PERMISSION,
 
-    /** 하루 한 번 무작위 알림이 예약돼 있음 */
+    /** 사용자가 무작위 알림을 끔 (또는 요일을 하나도 고르지 않음). 인증은 알림 없이도 할 수 있다 */
+    TURNED_OFF,
+
+    /** 정한 요일·시간대에 하루 한 번 무작위 알림이 예약돼 있음 */
     ENABLED
 }
 
 /**
  * 무작위 미션 알림을 계정 상태에 맞춰 자동으로 켜고 끈다.
  *
- * - 로그인했고 기준 사진을 등록했고 알림 권한이 있으면 켠다.
- * - 로그아웃했거나 기준 사진이 없으면 끈다.
+ * - 로그인했고 기준 사진을 등록했고 알림 권한이 있고 사용자가 끄지 않았으면 켠다.
+ *   알림이 오는 요일과 시간대는 [MissionAlarmSettingsStore]의 계정별 설정을 따른다.
+ * - 로그아웃했거나 기준 사진이 없거나 사용자가 껐으면 끈다.
  * - 다른 계정으로 로그인하면 이전 계정의 예약과 미션 상태를 지운다.
  */
 object MissionAlarmGate {
@@ -63,6 +67,13 @@ object MissionAlarmGate {
             MissionStore.clear(app)
             MissionNotifier.cancelMissionNotification(app)
             prefs.edit().putString(KEY_OWNER_UID, uid).apply()
+        }
+
+        // 사용자가 끈 경우에는 네트워크를 확인할 필요 없이 바로 끈다.
+        val settings = MissionAlarmSettingsStore.load(app, uid)
+        if (!settings.isActive) {
+            MissionScheduler.disable(app)
+            return MissionAlarmStatus.TURNED_OFF
         }
 
         val hasReferencePhoto = try {
@@ -99,11 +110,7 @@ object MissionAlarmGate {
             return MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION
         }
 
-        if (MissionScheduler.isEnabled(app)) {
-            MissionScheduler.ensureScheduled(app)
-        } else {
-            MissionScheduler.enable(app)
-        }
+        MissionScheduler.applySettings(app, settings)
         return MissionAlarmStatus.ENABLED
     }
 }
