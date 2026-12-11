@@ -228,7 +228,9 @@ private fun ForestSignedIn(
                     modifier = modifier,
                     friends = home.friends,
                     embedded = true,
-                    hasPendingRequests = home.pendingRequests > 0
+                    hasPendingRequests = home.pendingRequests > 0,
+                    // 오늘 인증을 삭제하면 다시 인증해야 하는 상태로 되돌린다.
+                    onPostDeleted = { deleted -> missionViewModel.onRecordDeleted(deleted.takenAtMillis) }
                 )
                 else -> HomeScreen(
                     state=home,mission=mission,notificationsEnabled=notificationsEnabled,alarmToday=alarmToday,onCamera=openCamera,

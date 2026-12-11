@@ -100,6 +100,15 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         refresh()
     }
 
+    /**
+     * 인증 기록을 삭제했을 때 호출한다. 오늘(한국 시간) 찍은 기록이면 다시 인증해야 하는 상태로 되돌린다.
+     * 지난 날짜의 기록이면 오늘 미션에는 영향이 없다.
+     */
+    fun onRecordDeleted(takenAtMillis: Long) {
+        if (MissionStore.isToday(takenAtMillis)) MissionStore.reopen(context)
+        refresh()
+    }
+
     /** 미션 기록을 지우고 "알림 전" 상태로 (테스트용) */
     fun reset() {
         MissionStore.clear(context)
