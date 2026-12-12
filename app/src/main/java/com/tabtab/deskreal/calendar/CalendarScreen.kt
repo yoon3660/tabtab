@@ -1,7 +1,6 @@
 package com.tabtab.deskreal.calendar
 
 import androidx.activity.compose.BackHandler
-import com.tabtab.deskreal.feed.LikersDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +24,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.tabtab.deskreal.feed.CaptionEditDialog
+import com.tabtab.deskreal.feed.DeleteRecordDialog
+import com.tabtab.deskreal.feed.LikersDialog
+import com.tabtab.deskreal.feed.RecordActionsMenu
 import com.tabtab.deskreal.ui.forest.ForestIcon
 import com.tabtab.deskreal.ui.forest.ForestPalette
 import java.time.LocalDate
@@ -38,11 +41,16 @@ fun CalendarScreen(
     viewModel: CalendarViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    embedded: Boolean = false
+    embedded: Boolean = false,
+    onRecordDeleted: (Long) -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     var visibilityChoice by remember { mutableStateOf<CertificationRecord?>(null) }
-    LaunchedEffect(state.selectedRecord?.id) { visibilityChoice = null }
+    val selectedId = state.selectedRecord?.id
+    val currentOnRecordDeleted by rememberUpdatedState(onRecordDeleted)
+    var editingId by remember(selectedId) { mutableStateOf<String?>(null) }
+    var deletingId by remember(selectedId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedId) { visibilityChoice = null }
     LaunchedEffect(viewModel) { viewModel.refresh() }
     BackHandler(enabled = !embedded, onBack = onBack)
     Column(modifier.fillMaxSize().background(ForestPalette.Background)
@@ -73,9 +81,17 @@ fun CalendarScreen(
                 TextButton(onClick = viewModel::refresh) { Text("다시 시도") }
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DayDetail(state.selectedDate, state.selectedRecord, state.selectedLikeCount,
-                    state.isSavingVisibility, viewModel::openLikers) { visibilityChoice = state.selectedRecord }
-                state.visibilityError?.let {
+                DayDetail(
+                    date = state.selectedDate,
+                    record = state.selectedRecord,
+                    likeCount = state.selectedLikeCount,
+                    isSavingRecord = state.isSavingRecord,
+                    onOpenLikers = viewModel::openLikers,
+                    onVisibility = { visibilityChoice = state.selectedRecord },
+                    onEdit = { editingId = selectedId },
+                    onDelete = { deletingId = selectedId }
+                )
+                (state.postError ?: state.visibilityError)?.let {
                     Text(it, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -93,6 +109,20 @@ fun CalendarScreen(
     }
     state.likersDialog?.let { dialog ->
         LikersDialog(dialog, onDismiss = viewModel::closeLikers)
+    }
+    state.selectedRecord?.let { record ->
+        if (editingId == record.id) {
+            CaptionEditDialog(record.caption.orEmpty(), onDismiss = { editingId = null }) { text ->
+                editingId = null
+                viewModel.updateCaption(record.id, text)
+            }
+        }
+        if (deletingId == record.id) {
+            DeleteRecordDialog(onDismiss = { deletingId = null }) {
+                deletingId = null
+                viewModel.deleteRecord(record.id) { currentOnRecordDeleted(it) }
+            }
+        }
     }
     visibilityChoice?.let { record ->
         AlertDialog(onDismissRequest = { visibilityChoice = null },
@@ -187,14 +217,31 @@ private fun DayCell(date: LocalDate, hasRecord: Boolean, isSelected: Boolean, is
 }
 
 @Composable
-private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount: Int?,
-                      isSavingVisibility: Boolean, onOpenLikers: () -> Unit, onVisibility: () -> Unit) {
+private fun DayDetail(
+    date: LocalDate?,
+    record: CertificationRecord?,
+    likeCount: Int?,
+    isSavingRecord: Boolean,
+    onOpenLikers: () -> Unit,
+    onVisibility: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .border(1.dp, ForestPalette.Line, RoundedCornerShape(20.dp))) {
-        Text(date?.format(dayFormatter) ?: "날짜를 선택해 주세요",
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-            color = ForestPalette.Ink)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 18.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                date?.format(dayFormatter) ?: "날짜를 선택해 주세요",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = ForestPalette.Ink
+            )
+            if (record != null) RecordActionsMenu(isSavingRecord, onEdit, onDelete)
+        }
         if (record == null) {
             Column(Modifier.fillMaxWidth().height(155.dp).background(ForestPalette.Panel),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -237,7 +284,7 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                         val hasLikes = (likeCount ?: 0) > 0
                         TextButton(
                             onClick = onOpenLikers,
-                            enabled = !isSavingVisibility,
+                            enabled = !isSavingRecord,
                             contentPadding = PaddingValues(horizontal = 4.dp),
                             modifier = Modifier.semantics {
                                 contentDescription = "하트 누른 친구 보기"
@@ -261,9 +308,9 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                                 color = ForestPalette.Muted)
                         }
                     }
-                    TextButton(onClick = onVisibility, enabled = !isSavingVisibility,
+                    TextButton(onClick = onVisibility, enabled = !isSavingRecord,
                         contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Text(if (isSavingVisibility) "변경 중…" else "공개 설정",
+                        Text("공개 설정",
                             style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.width(4.dp))
                         ForestIcon("edit", Modifier.size(14.dp), ForestPalette.Green)

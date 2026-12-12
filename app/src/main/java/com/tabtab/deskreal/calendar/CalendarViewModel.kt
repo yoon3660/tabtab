@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.tabtab.deskreal.auth.await
+import com.tabtab.deskreal.camera.CAPTION_MAX_LENGTH
+import com.tabtab.deskreal.feed.FriendFeedRepository
+import com.tabtab.deskreal.feed.LikersDialogState
 import com.tabtab.deskreal.friend.FirebaseLikeRepository
 import com.tabtab.deskreal.friend.LikeRepository
 import kotlinx.coroutines.CancellationException
@@ -17,7 +20,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
-import com.tabtab.deskreal.feed.LikersDialogState
 
 data class CalendarUiState(
     val month: YearMonth = YearMonth.now(),
@@ -28,8 +30,11 @@ data class CalendarUiState(
     val selectedLikeCount: Int? = null,
     val isSavingVisibility: Boolean = false,
     val visibilityError: String? = null,
-    val likersDialog: LikersDialogState? = null
+    val likersDialog: LikersDialogState? = null,
+    val isSavingPost: Boolean = false,
+    val postError: String? = null
 ) {
+    val isSavingRecord: Boolean get() = isSavingVisibility || isSavingPost
     val canGoNext: Boolean get() = month.isBefore(YearMonth.now())
     val selectedRecord: CertificationRecord? get() = selectedDate?.let { records[it] }
 }
@@ -39,11 +44,13 @@ class CalendarViewModel : ViewModel() {
     private val likeRepository: LikeRepository = FirebaseLikeRepository()
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
+    private val postRepository = FriendFeedRepository(db = db)
     private val _uiState = MutableStateFlow(CalendarUiState())
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private var likeJob: Job? = null
     private var visibilityJob: Job? = null
+    private var postJob: Job? = null
     private var ownerUid: String? = null
     private var generation = 0L
     private var loadGeneration = 0L
@@ -71,6 +78,7 @@ class CalendarViewModel : ViewModel() {
         loadJob?.cancel()
         likeJob?.cancel()
         visibilityJob?.cancel()
+        postJob?.cancel()
         _uiState.value = CalendarUiState()
     }
 
@@ -80,8 +88,8 @@ class CalendarViewModel : ViewModel() {
     }
 
     fun selectDate(date: LocalDate) {
-        if (date.isAfter(LocalDate.now())) return
-        _uiState.update { it.copy(selectedDate = date, visibilityError = null) }
+        if (date.isAfter(LocalDate.now()) || _uiState.value.isSavingRecord) return
+        _uiState.update { it.copy(selectedDate = date, visibilityError = null, postError = null) }
         loadSelectedLikes()
     }
 
@@ -90,7 +98,7 @@ class CalendarViewModel : ViewModel() {
         val uid = auth.currentUser?.uid ?: return
         val state = _uiState.value
         val record = state.selectedRecord ?: return
-        if (ownerUid != uid || state.isSavingVisibility || state.isLoading || record.isPublic == isPublic) return
+        if (ownerUid != uid || state.isSavingRecord || state.isLoading || record.isPublic == isPublic) return
         val token = generation
         _uiState.update { it.copy(isSavingVisibility = true, visibilityError = null) }
         visibilityJob = viewModelScope.launch {
@@ -123,6 +131,59 @@ class CalendarViewModel : ViewModel() {
         }
     }
 
+    fun updateCaption(recordId: String, text: String) {
+        val caption = text.replace('\n', ' ').replace('\r', ' ').trim()
+            .take(CAPTION_MAX_LENGTH).takeIf { it.isNotEmpty() }
+
+        savePost(recordId, "글을 수정하지 못했어요.") { _, record ->
+            postRepository.updateCaption(record.id, caption)
+            val current = _uiState.value
+            current.copy(records = current.records + (record.date to record.copy(caption = caption)))
+        }
+    }
+
+    fun deleteRecord(recordId: String, onDeleted: (Long) -> Unit) {
+        savePost(recordId, "인증을 삭제하지 못했어요.", onSaved = {
+            onDeleted(it.takenAtMillis)
+            refresh()
+        }) { uid, record ->
+            postRepository.deleteRecord(uid, record.id)
+            val current = _uiState.value
+            current.copy(records = current.records - record.date, selectedLikeCount = null)
+        }
+    }
+
+    private fun savePost(
+        recordId: String,
+        errorMessage: String,
+        onSaved: (CertificationRecord) -> Unit = {},
+        save: suspend (String, CertificationRecord) -> CalendarUiState
+    ) {
+        val uid = ownerUid ?: return
+        val token = generation
+        val state = _uiState.value
+        val record = state.selectedRecord ?: return
+        if (!isCurrent(uid, token) || record.id != recordId || state.isLoading || state.isSavingRecord) return
+
+        _uiState.update { it.copy(isSavingPost = true, postError = null) }
+        postJob = viewModelScope.launch {
+            val result = try {
+                save(uid, record)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isCurrent(uid, token)) return@launch
+                Log.w(TAG, errorMessage, e)
+                _uiState.update { it.copy(isSavingPost = false, postError = errorMessage) }
+                return@launch
+            }
+
+            if (!isCurrent(uid, token)) return@launch
+            _uiState.value = result.copy(isSavingPost = false)
+            onSaved(record)
+        }
+    }
+
     private fun loadSelectedLikes() {
         closeLikers()
         likeJob?.cancel()
@@ -149,7 +210,7 @@ class CalendarViewModel : ViewModel() {
 
     private fun loadMonth(month: YearMonth, keepSelection: Boolean = false, selectedDate: LocalDate? = null) {
         // 저장 중 시작한 이전 값의 조회가 방금 바꾼 공개 상태를 덮지 않도록 한다.
-        if (_uiState.value.isSavingVisibility) return
+        if (_uiState.value.isSavingRecord) return
         closeLikers()
         val uid = auth.currentUser?.uid ?: run { clear(); return }
         if (ownerUid != uid) { clear(); ownerUid = uid }
@@ -199,7 +260,7 @@ class CalendarViewModel : ViewModel() {
         val state = _uiState.value
         val record = state.selectedRecord ?: return
         if (!isCurrent(uid, token) || !record.isPublic ||
-            state.isLoading || state.isSavingVisibility
+            state.isLoading || state.isSavingRecord
         ) return
 
         closeLikers()

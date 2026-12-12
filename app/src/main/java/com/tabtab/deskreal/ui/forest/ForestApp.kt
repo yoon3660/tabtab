@@ -216,7 +216,13 @@ private fun ForestSignedIn(
             // 개발·시연용 메뉴: 홈 위쪽의 "DeskReal" 글자를 길게 누르면 열린다.
             "scoretest" -> ScoreTestScreen(onBack={page=null},modifier=modifier)
             else -> when(tab) {
-                "history" -> CalendarScreen(calendarViewModel,onBack={tab="home"},modifier=modifier,embedded=true)
+                "history" -> CalendarScreen(
+                    viewModel = calendarViewModel,
+                    onBack = { tab = "home" },
+                    modifier = modifier,
+                    embedded = true,
+                    onRecordDeleted = missionViewModel::onRecordDeleted
+                )
                 "friends" -> FriendFeedScreen(
                     viewModel = friendFeedViewModel,
                     userId = uid,
