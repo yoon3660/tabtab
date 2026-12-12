@@ -137,7 +137,7 @@ fun ScoreTestScreen(
             Text("New method (visible desk, for comparison)", style = MaterialTheme.typography.titleSmall)
             val v = visibility
             if (v == null) {
-                Text("Couldn't find the desk in the reference photo", color = MaterialTheme.colorScheme.error)
+                Text("Couldn't compare the desk surfaces in these photos.", color = MaterialTheme.colorScheme.error)
             } else {
                 Text("${v.score} pts", style = MaterialTheme.typography.displayMedium)
                 Text(

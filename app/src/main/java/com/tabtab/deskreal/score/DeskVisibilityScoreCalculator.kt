@@ -6,16 +6,15 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /**
- * 책상 면이 얼마나 보이는지로 점수를 내는 비교용 계산기 (계산은 [DeskVisibilityMeter]).
- * 아직 실제 인증 점수에는 쓰지 않고, 점수 테스트 화면에서 기존 방식과 나란히 비교한다.
+ * 기준 사진과 인증 사진의 책상 노출률을 비교해 점수를 계산한다 (계산은 [DeskVisibilityMeter]).
  */
 class DeskVisibilityScoreCalculator : ScoreCalculator {
 
-    /** 기준 사진에서 책상을 못 찾으면 예외 (CertificationScoreService는 이 경우 점수 없음으로 처리) */
+    /** 책상 면을 비교할 수 없으면 예외 (CertificationScoreService는 이 경우 점수 없음으로 처리) */
     override suspend fun calculate(reference: Bitmap, mission: Bitmap): Int =
-        measure(reference, mission)?.score ?: throw IllegalStateException("Couldn't find the desk in the reference photo")
+        measure(reference, mission)?.score ?: throw IllegalStateException("Couldn't compare the desk surfaces in these photos.")
 
-    /** 점수와 근거. 기준 사진에서 책상을 못 찾으면 null */
+    /** 점수와 근거. 책상 면을 비교할 수 없으면 null */
     suspend fun measure(reference: Bitmap, mission: Bitmap): DeskVisibilityMeter.Result? =
         withContext(Dispatchers.Default) {
             val a = toPixels(reference)

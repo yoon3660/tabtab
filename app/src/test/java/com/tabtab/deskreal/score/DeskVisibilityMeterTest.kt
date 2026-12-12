@@ -95,6 +95,28 @@ class DeskVisibilityMeterTest {
     }
 
     @Test
+    fun 측면을_덮은_물건도_가려진_면적으로_계산한다() {
+        val empty = desk()
+        val coveredEdge = desk(listOf(Rect(0, h / 5, w / 3, h, 0x124FC8)))
+        val result = DeskVisibilityMeter.compare(empty, w, h, coveredEdge, w, h)!!
+
+        assertTrue("가려진 책상 면: " + result.coveredPercent, result.coveredPercent > 20)
+        assertTrue("가린 책상 점수: " + result.score, result.score < 80)
+    }
+
+    @Test
+    fun 기준과_비슷한_책상_면이_전혀_없으면_점수를_내지_않는다() {
+        val solidBlue = IntArray(w * h) { 0xFF124FC8.toInt() }
+        assertNull(DeskVisibilityMeter.compare(desk(), w, h, solidBlue, w, h))
+    }
+
+    @Test
+    fun 검은_화면을_기준_사진으로_사용하면_점수를_내지_않는다() {
+        val black = IntArray(w * h) { 0xFF000000.toInt() }
+        assertNull(DeskVisibilityMeter.compare(black, w, h, black, w, h))
+    }
+
+    @Test
     fun 기준_사진에서_책상을_못_찾으면_null() {
         // 색이 제각각인 잡음 사진: 이어진 같은 색 면이 없음
         val random = Random(7)

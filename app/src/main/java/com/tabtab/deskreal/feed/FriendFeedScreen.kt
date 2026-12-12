@@ -163,20 +163,54 @@ fun FriendFeedScreen(
         }
     }
     posts.firstOrNull { it.id == deletingId && it.isMine }?.let { post ->
-        AlertDialog(onDismissRequest = { deletingId = null }, containerColor = ForestPalette.Background,
-            title = { Text("Delete this certification?", color = ForestPalette.Ink) },
-            text = { Text("The photo and record will be removed, including from your calendar. This can't be undone.\n" +
-                "If it's today's, you'll need to certify again.", color = ForestPalette.Muted) },
-            confirmButton = { TextButton(onClick = {
-                deletingId = null
-                viewModel.deletePost(post.id) { deleted -> currentOnPostDeleted(deleted) }
-            }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { deletingId = null }) { Text("Cancel") } })
+        DeleteRecordDialog(onDismiss = { deletingId = null }) {
+            deletingId = null
+            viewModel.deletePost(post.id) { deleted -> currentOnPostDeleted(deleted) }
+        }
     }
 }
 
 @Composable
-private fun CaptionEditDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun RecordActionsMenu(
+    isSaving: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Box {
+        var menuOpen by remember { mutableStateOf(false) }
+        if (isSaving) CircularProgressIndicator(Modifier.padding(10.dp).size(18.dp),
+            color = ForestPalette.Green, strokeWidth = 2.dp)
+        else IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)
+            .semantics { contentDescription = "My post menu" }) {
+            Text("⋮", fontSize = 20.sp, color = ForestPalette.Muted)
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(text = { Text("Edit post") }, onClick = { menuOpen = false; onEdit() })
+            DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                onClick = { menuOpen = false; onDelete() })
+        }
+    }
+}
+
+@Composable
+internal fun DeleteRecordDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ForestPalette.Background,
+        title = { Text("Delete this certification?", color = ForestPalette.Ink) },
+        text = {
+            Text("The photo and record will be removed, including from your calendar. This can't be undone.\n" +
+                "If it's today's, you'll need to certify again.", color = ForestPalette.Muted)
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+internal fun CaptionEditDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by rememberSaveable(initial) { mutableStateOf(initial) }
     AlertDialog(onDismissRequest = onDismiss, containerColor = ForestPalette.Background,
         title = { Text("Edit post", color = ForestPalette.Ink) },
@@ -240,19 +274,8 @@ private fun FeedPostCard(post: FriendFeedPost, like: LikeState?, isLiking: Boole
                     color = ForestPalette.Muted)
             }
             // 내 글만: 글 수정, 삭제
-            if (post.isMine) Box {
-                var menuOpen by remember { mutableStateOf(false) }
-                if (isSaving) CircularProgressIndicator(Modifier.padding(10.dp).size(18.dp),
-                    color = ForestPalette.Green, strokeWidth = 2.dp)
-                else IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)
-                    .semantics { contentDescription = "My post menu" }) {
-                    Text("⋮", fontSize = 20.sp, color = ForestPalette.Muted)
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Edit post") }, onClick = { menuOpen = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menuOpen = false; onDelete() })
-                }
+            if (post.isMine) {
+                RecordActionsMenu(isSaving, onEdit, onDelete)
             }
         }
         SubcomposeAsyncImage(model = post.photoUrl,
