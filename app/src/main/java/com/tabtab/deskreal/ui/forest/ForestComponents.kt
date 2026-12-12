@@ -107,7 +107,7 @@ fun ForestIcon(name: String, modifier: Modifier = Modifier, tint: Color = Forest
 @Composable
 fun ForestAvatar(nickname:String,modifier:Modifier=Modifier,size:Dp=40.dp) {
     Box(modifier.size(size).background(ForestPalette.Soft,CircleShape),contentAlignment=Alignment.Center) {
-        Text(nickname.trim().take(1).ifEmpty { "나" },color=ForestPalette.Green,
+        Text(nickname.trim().take(1).ifEmpty { "Me" },color=ForestPalette.Green,
             fontSize=(size.value*.38f).sp,fontWeight=FontWeight.Bold)
     }
 }

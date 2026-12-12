@@ -72,7 +72,7 @@ class CertificationScoreService(
             } catch (exception: Exception) {
                 Log.w(
                     "CertificationScoreService",
-                    "유사도 점수 계산 실패",
+                    "Similarity score calculation failed",
                     exception
                 )
                 null

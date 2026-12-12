@@ -70,7 +70,7 @@ class FriendFeedViewModel : ViewModel() {
         if (auth.currentUser?.uid != uid) {
             _uiState.value = FriendFeedUiState(
                 userId = uid,
-                errorMessage = "다시 로그인한 뒤 친구 피드를 열어 주세요."
+                errorMessage = "Please log in again, then open the friends feed."
             )
             return
         }
@@ -186,7 +186,7 @@ class FriendFeedViewModel : ViewModel() {
                 throw exception
             } catch (exception: Exception) {
                 Log.w(TAG, "글 수정 실패", exception)
-                postMessageFor(exception, "글을 수정하지 못했어요.")
+                postMessageFor(exception, "Couldn't edit the post.")
             }
             if (!isCurrentRequest(uid, requestGeneration)) return@launch
             val current = _uiState.value
@@ -224,7 +224,7 @@ class FriendFeedViewModel : ViewModel() {
                 throw exception
             } catch (exception: Exception) {
                 Log.w(TAG, "인증 기록 삭제 실패", exception)
-                postMessageFor(exception, "삭제하지 못했어요.")
+                postMessageFor(exception, "Couldn't delete it.")
             }
             if (error == null) onDeleted(post)
 
@@ -259,7 +259,7 @@ class FriendFeedViewModel : ViewModel() {
                 LikersDialogState(
                     recordId,
                     isLoading = false,
-                    errorMessage = "하트 누른 친구를 불러오지 못했어요."
+                    errorMessage = "Couldn't load who sent hearts."
                 )
             }
             if (!isCurrentRequest(uid, requestGeneration)) return@launch
@@ -290,42 +290,42 @@ class FriendFeedViewModel : ViewModel() {
     private fun messageFor(exception: Exception): String {
         return when ((exception as? FirebaseFirestoreException)?.code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "친구의 인증 기록을 볼 권한이 없어요. 친구 연결 상태를 확인해 주세요."
+                "You don't have permission to view this friend's records. Please check your friend connection."
 
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
-                "다시 로그인한 뒤 친구 피드를 열어 주세요."
+                "Please log in again, then open the friends feed."
 
             FirebaseFirestoreException.Code.UNAVAILABLE ->
-                "인터넷 연결을 확인하고 다시 시도해 주세요."
+                "Please check your internet connection and try again."
 
-            else -> "친구 피드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+            else -> "Couldn't load the friends feed. Please try again later."
         }
     }
 
     private fun postMessageFor(exception: Exception, fallback: String): String {
         return when ((exception as? FirebaseFirestoreException)?.code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "$fallback 내 기록만 바꿀 수 있어요."
+                "$fallback You can only change your own records."
 
             FirebaseFirestoreException.Code.NOT_FOUND ->
-                "이미 삭제된 기록이에요. 새로고침해 주세요."
+                "This record was already deleted. Please refresh."
 
             FirebaseFirestoreException.Code.UNAVAILABLE ->
-                "$fallback 인터넷 연결을 확인하고 다시 시도해 주세요."
+                "$fallback Please check your internet connection and try again."
 
-            else -> "$fallback 잠시 후 다시 시도해 주세요."
+            else -> "$fallback Please try again later."
         }
     }
 
     private fun likeMessageFor(exception: Exception): String {
         return when ((exception as? FirebaseFirestoreException)?.code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "하트를 누를 수 없는 기록이에요. 새로고침해 주세요."
+                "You can't send a heart to this record. Please refresh."
 
             FirebaseFirestoreException.Code.UNAVAILABLE ->
-                "인터넷 연결을 확인하고 다시 시도해 주세요."
+                "Please check your internet connection and try again."
 
-            else -> "하트를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+            else -> "Couldn't save the heart. Please try again later."
         }
     }
 

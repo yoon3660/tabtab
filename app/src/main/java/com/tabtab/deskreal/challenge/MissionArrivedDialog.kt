@@ -30,7 +30,7 @@ fun MissionArrivedDialog(
         onDismissRequest = onLater,
         title = {
             Text(
-                text = "지금, DeskReal!",
+                text = "Now, DeskReal!",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
@@ -41,7 +41,7 @@ fun MissionArrivedDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "5분 안에 지금의 책상을 남겨 주세요.",
+                    text = "Capture your desk within 5 minutes.",
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(12.dp))
@@ -52,10 +52,10 @@ fun MissionArrivedDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onShoot) { Text("지금 촬영하기") }
+            Button(onClick = onShoot) { Text("Take photo now") }
         },
         dismissButton = {
-            TextButton(onClick = onLater) { Text("나중에") }
+            TextButton(onClick = onLater) { Text("Later") }
         }
     )
 }

@@ -77,7 +77,7 @@ class FriendFeedRepository(
         val authors = friends.map { friend ->
             val nickname = friend.getString("nickname")
                 ?.takeIf { it.isNotBlank() }
-                ?: "친구"
+                ?: "Friend"
             friend.id to nickname
         } + (uid to MY_NICKNAME)
 
@@ -129,7 +129,7 @@ class FriendFeedRepository(
 
     private companion object {
         const val FEED_LIMIT = 20
-        const val MY_NICKNAME = "나"
+        const val MY_NICKNAME = "Me"
         val PHOTO_FILE_NAMES = listOf("after.jpg", "before.jpg")
     }
 }

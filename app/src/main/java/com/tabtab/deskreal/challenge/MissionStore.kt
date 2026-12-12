@@ -126,7 +126,7 @@ object MissionStore {
             return CertificationCheck(
                 missionStartedAt = null,
                 isLate = false,
-                errorMessage = "날짜가 바뀌어서 이 사진은 제출할 수 없어요. 다시 촬영해 주세요."
+                errorMessage = "The date has changed, so this photo can't be submitted. Please retake it."
             )
         }
 
@@ -135,7 +135,7 @@ object MissionStore {
             return CertificationCheck(
                 missionStartedAt = null,
                 isLate = false,
-                errorMessage = "오늘은 이미 인증했어요."
+                errorMessage = "You've already certified today."
             )
         }
 

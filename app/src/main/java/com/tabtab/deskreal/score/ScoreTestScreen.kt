@@ -66,7 +66,7 @@ fun ScoreTestScreen(
         if (uri != null) scope.launch {
             runCatching { loadBitmap(context, uri) }
                 .onSuccess { reference = it; score = null; visibility = null; error = null }
-                .onFailure { error = "사진을 불러오지 못했어요" }
+                .onFailure { error = "Couldn't load the photo" }
         }
     }
     val pickMission = rememberLauncherForActivityResult(
@@ -75,7 +75,7 @@ fun ScoreTestScreen(
         if (uri != null) scope.launch {
             runCatching { loadBitmap(context, uri) }
                 .onSuccess { mission = it; score = null; visibility = null; error = null }
-                .onFailure { error = "사진을 불러오지 못했어요" }
+                .onFailure { error = "Couldn't load the photo" }
         }
     }
 
@@ -88,7 +88,7 @@ fun ScoreTestScreen(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("정리 점수 테스트", style = MaterialTheme.typography.titleLarge)
+        Text("Tidiness score test", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(16.dp))
 
         Row(
@@ -96,13 +96,13 @@ fun ScoreTestScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             PhotoSlot(
-                label = "기준 사진",
+                label = "Reference photo",
                 bitmap = reference,
                 onPick = { pickReference.launch(imageOnly) },
                 modifier = Modifier.weight(1f)
             )
             PhotoSlot(
-                label = "인증 사진",
+                label = "Certification photo",
                 bitmap = mission,
                 onPick = { pickMission.launch(imageOnly) },
                 modifier = Modifier.weight(1f)
@@ -120,33 +120,33 @@ fun ScoreTestScreen(
                     visibility = visibilityCalculator.measure(a, b)
                 }
             }
-        ) { Text("점수 계산") }
+        ) { Text("Calculate score") }
 
         Spacer(Modifier.height(16.dp))
         score?.let {
-            Text("기존 방식", style = MaterialTheme.typography.titleSmall)
-            Text("${it.score}점", style = MaterialTheme.typography.displayMedium)
+            Text("Previous method", style = MaterialTheme.typography.titleSmall)
+            Text("${it.score} pts", style = MaterialTheme.typography.displayMedium)
             // 점수 구간을 맞출 때 참고하는 값
             Text(
-                text = "달라진 면적 %.1f%%".format(it.changedPercent),
+                text = "Changed area %.1f%%".format(it.changedPercent),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(Modifier.height(16.dp))
-            Text("새 방식 (책상 노출, 비교용)", style = MaterialTheme.typography.titleSmall)
+            Text("New method (visible desk, for comparison)", style = MaterialTheme.typography.titleSmall)
             val v = visibility
             if (v == null) {
-                Text("기준 사진에서 책상을 찾지 못했어요", color = MaterialTheme.colorScheme.error)
+                Text("Couldn't find the desk in the reference photo", color = MaterialTheme.colorScheme.error)
             } else {
-                Text("${v.score}점", style = MaterialTheme.typography.displayMedium)
+                Text("${v.score} pts", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    text = "새로 가려진 책상 %.1f%% · 늘어난 윤곽선 %.1f%%p".format(v.coveredPercent, v.addedEdgePercent),
+                    text = "Newly covered desk %.1f%% · added edges %.1f%%p".format(v.coveredPercent, v.addedEdgePercent),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "책상 보임 기준 %.0f%% → 오늘 %.0f%%".format(v.reference.visible * 100, v.mission.visible * 100),
+                    text = "Desk visible: reference %.0f%% → today %.0f%%".format(v.reference.visible * 100, v.mission.visible * 100),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -157,7 +157,7 @@ fun ScoreTestScreen(
         }
 
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onBack) { Text("돌아가기") }
+        TextButton(onClick = onBack) { Text("Back") }
     }
 }
 
@@ -189,6 +189,6 @@ private fun PhotoSlot(
             }
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onPick) { Text("$label 선택") }
+        OutlinedButton(onClick = onPick) { Text("Choose $label") }
     }
 }

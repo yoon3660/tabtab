@@ -69,7 +69,7 @@ class FriendViewModel : ViewModel() {
             } catch (e: Exception) {
                 if (!isCurrent(uid, requestGeneration)) return@launch
                 Log.w(TAG, "친구 목록 불러오기 실패", e)
-                _uiState.update { it.copy(message = "친구 목록을 불러오지 못했습니다.") }
+                _uiState.update { it.copy(message = "Couldn't load your friends.") }
             } finally {
                 if (isCurrent(uid, requestGeneration)) {
                     _uiState.update { it.copy(isLoading = false) }
@@ -81,10 +81,10 @@ class FriendViewModel : ViewModel() {
     fun search(keyword: String) {
         val uid = authRepository.currentUid ?: return
         if (keyword.isBlank()) {
-            _uiState.update { it.copy(message = "검색할 닉네임을 입력해 주세요.") }
+            _uiState.update { it.copy(message = "Enter a nickname to search.") }
             return
         }
-        work("검색에 실패했습니다.") {
+        work("Search failed.") {
             val users = repository.searchUsers(uid, keyword)
             _uiState.update {
                 it.copy(
@@ -97,25 +97,25 @@ class FriendViewModel : ViewModel() {
 
     fun sendRequest(target: UserSummary) {
         val uid = authRepository.currentUid ?: return
-        work("요청을 보내지 못했습니다.") {
+        work("Couldn't send the request.") {
             repository.sendRequest(uid, myNickname, target.uid)
             refreshLists(uid)
-            _uiState.update { it.copy(message = "${target.nickname}님에게 친구 요청을 보냈어요.") }
+            _uiState.update { it.copy(message = "Friend request sent to ${target.nickname}.") }
         }
     }
 
     fun accept(request: FriendRequest) {
         val uid = authRepository.currentUid ?: return
-        work("요청을 수락하지 못했습니다.") {
+        work("Couldn't accept the request.") {
             repository.acceptRequest(request, myNickname)
             refreshLists(uid)
-            _uiState.update { it.copy(message = "${request.fromNickname}님과 친구가 됐어요.") }
+            _uiState.update { it.copy(message = "You and ${request.fromNickname} are now friends.") }
         }
     }
 
     fun reject(request: FriendRequest) {
         val uid = authRepository.currentUid ?: return
-        work("요청을 거절하지 못했습니다.") {
+        work("Couldn't decline the request.") {
             repository.rejectRequest(request)
             refreshLists(uid)
         }
@@ -123,10 +123,10 @@ class FriendViewModel : ViewModel() {
 
     fun removeFriend(friend: Friend) {
         val uid = authRepository.currentUid ?: return
-        work("친구를 삭제하지 못했습니다.") {
+        work("Couldn't remove the friend.") {
             repository.removeFriend(uid, friend.friendUid)
             refreshLists(uid)
-            _uiState.update { it.copy(message = "${friend.nickname}님을 친구에서 삭제했어요.") }
+            _uiState.update { it.copy(message = "Removed ${friend.nickname} from your friends.") }
         }
     }
 

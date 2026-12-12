@@ -32,16 +32,16 @@ fun LoginScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
         PasswordField(password, { password = it }, !state.isLoading, ImeAction.Done)
         ErrorText(state.errorMessage)
         Spacer(Modifier.height(24.dp))
-        SubmitButton("로그인", state.isLoading) { viewModel.login(email, password) }
+        SubmitButton("Log in", state.isLoading) { viewModel.login(email, password) }
         Spacer(Modifier.height(12.dp))
         TextButton(onClick = viewModel::showSignUp, enabled = !state.isLoading, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("계정이 없으신가요? · 회원가입", color = ForestPalette.Muted)
+            Text("No account? · Sign up", color = ForestPalette.Muted)
         }
     }
 }
 
 @Composable
-internal fun AuthLayout(modifier: Modifier = Modifier, subtitle: String = "지금 책상, 그대로.", content: @Composable ColumnScope.() -> Unit) {
+internal fun AuthLayout(modifier: Modifier = Modifier, subtitle: String = "Your desk, right now.", content: @Composable ColumnScope.() -> Unit) {
     Box(modifier.fillMaxSize().background(ForestPalette.Background).imePadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.Start) {
@@ -60,18 +60,18 @@ internal fun AuthLayout(modifier: Modifier = Modifier, subtitle: String = "지�
 
 @Composable
 internal fun EmailField(value: String, onValueChange: (String) -> Unit, enabled: Boolean) {
-    OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text("이메일") },
+    OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text("Email") },
         placeholder = { Text("name@example.com") }, singleLine = true, enabled = enabled, shape = RoundedCornerShape(14.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
-internal fun PasswordField(value: String, onValueChange: (String) -> Unit, enabled: Boolean, imeAction: ImeAction, label: String = "비밀번호") {
+internal fun PasswordField(value: String, onValueChange: (String) -> Unit, enabled: Boolean, imeAction: ImeAction, label: String = "Password") {
     var visible by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text(label) }, singleLine = true,
         enabled = enabled, shape = RoundedCornerShape(14.dp),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = { TextButton(onClick = { visible = !visible }, enabled = enabled) { Text(if (visible) "숨김" else "보기", fontSize = 12.sp) } },
+        trailingIcon = { TextButton(onClick = { visible = !visible }, enabled = enabled) { Text(if (visible) "Hide" else "Show", fontSize = 12.sp) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction), modifier = Modifier.fillMaxWidth())
 }
 

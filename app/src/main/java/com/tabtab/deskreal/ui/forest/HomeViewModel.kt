@@ -49,10 +49,10 @@ class HomeViewModel:ViewModel() {
         listeners+=db.collection("users").document(uid).addSnapshotListener { doc,error ->
             if(!current()) return@addSnapshotListener
             if(error!=null) {
-                _uiState.update { it.copy(isProfileLoading=false,profileError="프로필을 불러오지 못했어요.") }
+                _uiState.update { it.copy(isProfileLoading=false,profileError="Couldn't load your profile.") }
             } else if(doc!=null && (doc.exists() || !doc.metadata.isFromCache)) {
                 _uiState.update { it.copy(profile=doc.toObject(UserProfile::class.java),
-                    isProfileLoading=false,profileError=if(doc.exists()) null else "프로필을 확인해 주세요.") }
+                    isProfileLoading=false,profileError=if(doc.exists()) null else "Please check your profile.") }
             }
         }
         listeners+=db.collection("records").whereEqualTo("userId",uid)
@@ -60,7 +60,7 @@ class HomeViewModel:ViewModel() {
             .addSnapshotListener { result,error ->
                 if(!current()) return@addSnapshotListener
                 if(error!=null) {
-                    _uiState.update { it.copy(isRecordsLoading=false,recordsError="최근 기록을 불러오지 못했어요.") }
+                    _uiState.update { it.copy(isRecordsLoading=false,recordsError="Couldn't load recent records.") }
                 } else {
                     val d=result?.documents?.firstOrNull()
                     val record=d?.let { CertificationRecord(
