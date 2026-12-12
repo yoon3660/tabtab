@@ -12,19 +12,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * 책상 면이 얼마나 보이는지로 정리 점수를 낸다 (비교용 새 방식).
- * 안드로이드에 의존하지 않는 순수 계산이라 따로 테스트할 수 있다.
- *
- * 방법
- * 1. 기준 사진(정리된 책상)에서 책상 색을 찾는다. 아래쪽 가운데에서 많이 나온 색 중 가장 넓은 영역을 만드는 색.
- * 2. 각 사진에서 책상 색 픽셀을 찾고, 그 덩어리의 볼록 껍질을 책상 영역으로 본다. 위에 놓인 물건은 구멍이 된다.
- *    - 색상(Lab의 a, b) 위주로 비교하고 밝기는 넓게 허용 → 조명 밝기 차이에 강함
- *    - 오늘 사진의 책상 색을 다시 추정 → 화이트밸런스, 조명 색 차이에 강함
- *    - 빛 반사(밝고 색이 바랬지만 색상 방향은 같음)도 책상으로 봄
- * 3. 책상 영역 중 책상 색이 보이는 비율(노출률)과, 책상 영역 안 윤곽선 비율을 잰다.
- * 4. 기준보다 새로 가려진 면적과 늘어난 윤곽선만큼 감점. 기준보다 깨끗하면 감점 없음.
- *
- * 위치 맞추기를 하지 않으므로 촬영 구도가 달라도 책상만 보이면 된다.
+ * 기준 사진의 책상 영역에서 두 사진의 노출률과 윤곽선을 비교한다.
+ * 비슷한 구도로 촬영한 사진을 전제로 하고 오늘 사진에서 가려진 곳도 비교에 포함한다.
  */
 object DeskVisibilityMeter {
 
@@ -43,6 +32,11 @@ object DeskVisibilityMeter {
 
     /** 늘어난 윤곽선 1%p당 감점 */
     private const val EDGE_PENALTY = 2.0
+
+    // 너무 작거나 어두운 면을 책상으로 보고 점수를 내는 경우를 줄인다.
+    private const val MIN_REFERENCE_AREA = 0.10
+    private const val MIN_SURFACE_LIGHTNESS = 8.0
+    private const val MIN_MATCHED_SURFACE = 0.05
 
     /**
      * 새로 가려진 책상 면(%) → 점수 환산표. 사이 값은 직선으로 잇는다.
@@ -81,7 +75,7 @@ object DeskVisibilityMeter {
     /**
      * @param reference 기준 사진 픽셀 (ARGB, 왼쪽 위부터 한 줄씩)
      * @param mission 오늘 사진 픽셀
-     * @return 기준 사진에서 책상을 못 찾으면 null
+     * @return 두 사진에서 비교할 책상 면을 확인할 수 없으면 null
      */
     fun compare(
         reference: IntArray, referenceWidth: Int, referenceHeight: Int,
@@ -89,9 +83,22 @@ object DeskVisibilityMeter {
     ): Result? {
         val ref = prepare(reference, referenceWidth, referenceHeight)
         val deskColor = autoDeskColor(ref) ?: return null
-        val refMeasure = measure(ref, deskColor)
-        if (refMeasure.deskArea <= 0.0 || refMeasure.visible <= 0.0) return null
-        val missionMeasure = measure(prepare(mission, missionWidth, missionHeight), deskColor)
+        if (deskColor.l < MIN_SURFACE_LIGHTNESS) return null
+        val referenceSurface = deskLike(ref, deskColor, AB_TOL, L_BELOW, L_ABOVE)
+        val region = indicesOf(deskRegion(referenceSurface, ref.width, ref.height))
+        if (region.size < ref.size * MIN_REFERENCE_AREA) return null
+        val refMeasure = measure(ref, referenceSurface, region)
+        if (refMeasure.visible <= 0.0) return null
+
+        // 같은 구도의 사진을 같은 계산 격자에 맞추고, 기준 사진의 책상 영역을 그대로 사용한다.
+        val current = prepare(mission, missionWidth, missionHeight, referenceGrid = ref)
+        val possibleSurface = deskLike(current, deskColor, AB_TOL * 2.2, 40.0, 40.0)
+        val matchingPixels = region.filter { possibleSurface[it] }.toIntArray()
+        if (matchingPixels.size < region.size * MIN_MATCHED_SURFACE) return null
+        val currentColor = medianColor(current, matchingPixels)
+        if (currentColor.l < MIN_SURFACE_LIGHTNESS) return null
+        val currentSurface = deskLike(current, currentColor, AB_TOL, L_BELOW, L_ABOVE)
+        val missionMeasure = measure(current, currentSurface, region)
 
         val covered = max(0.0, refMeasure.visible - missionMeasure.visible) / refMeasure.visible * 100
         val addedEdges = max(0.0, missionMeasure.edges - refMeasure.edges) * 100
@@ -128,10 +135,15 @@ object DeskVisibilityMeter {
     private class DeskColor(val l: Double, val a: Double, val b: Double)
 
     /** 가로 WORK_WIDTH로 줄이고(면적 평균), 살짝 흐리게 한 뒤 Lab으로 바꾼다. */
-    private fun prepare(pixels: IntArray, width: Int, height: Int): Image {
-        require(width > 0 && height > 0 && pixels.size >= width * height)
-        val w = min(WORK_WIDTH, width)
-        val h = max(1, (height.toLong() * w / width).toInt())
+    private fun prepare(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        referenceGrid: Image? = null
+    ): Image {
+        require(width > 0 && height > 0 && pixels.size >= width.toLong() * height)
+        val w = referenceGrid?.width ?: min(WORK_WIDTH, width)
+        val h = referenceGrid?.height ?: max(1, (height.toLong() * w / width).toInt())
 
         val r = FloatArray(w * h)
         val g = FloatArray(w * h)
@@ -236,7 +248,10 @@ object DeskVisibilityMeter {
             val base = hypot(a - c.a, b - c.b) < abTol && l > c.l - lBelow && l < c.l + lAbove
             if (base) return@BooleanArray true
             // 빛 반사: 밝고 색이 바래지만 색상 방향은 책상과 같음
-            if (l < c.l || hypot(a, b) <= 0.3 * deskChroma) return@BooleanArray false
+            val chroma = hypot(a, b)
+            if (l < c.l || deskChroma < 6.0 || chroma <= 0.3 * deskChroma || chroma > deskChroma) {
+                return@BooleanArray false
+            }
             var d = atan2(b, a) - deskHue
             while (d > PI) d -= 2 * PI
             while (d < -PI) d += 2 * PI
@@ -287,42 +302,12 @@ object DeskVisibilityMeter {
         return best
     }
 
-    /** 사진 한 장 재기. 책상 색은 기준 색을 출발점으로 이 사진에서 다시 추정한다. */
-    private fun measure(img: Image, refColor: DeskColor): Measurement {
-        val w = img.width
-        val h = img.height
-        val centerIdx = IntArray((2 * h / 3 - h / 3) * (3 * w / 4 - w / 4))
-        var n = 0
-        for (y in h / 3 until 2 * h / 3) for (x in w / 4 until 3 * w / 4) centerIdx[n++] = y * w + x
-
-        val wide = deskLike(img, refColor, AB_TOL * 2.2, 40.0, 40.0)
-        val wideIdx = indicesOf(wide)
-        val color = if (wideIdx.size > 0.05 * img.size) {
-            medianColor(img, wideIdx)
-        } else {
-            // 조명이 크게 달라 비슷한 색이 거의 없으면 사진 가운데 색을 오늘 책상색으로 본다
-            medianColor(img, centerIdx)
-        }
-
-        val chroma = FloatArray(img.size) { hypot(img.a[it].toDouble(), img.b[it].toDouble()).toFloat() }
-        val grayPhoto = median(chroma) < 3 && hypot(refColor.a, refColor.b) > 6
-        val like = if (grayPhoto) {
-            // 색이 없는 사진(흑백 필터 등): 가운데 밝기를 책상 밝기로 보고 밝기로만 찾는다
-            val centerL = median(FloatArray(centerIdx.size) { img.l[centerIdx[it]] })
-            BooleanArray(img.size) { img.l[it] > centerL - 12 }
-        } else {
-            deskLike(img, color, AB_TOL, L_BELOW, L_ABOVE)
-        }
-
-        val region = deskRegion(like, w, h)
-        val regionIdx = indicesOf(region)
-        if (regionIdx.isEmpty()) return Measurement(0.0, 0.0, 0.0)
-
-        val visible = regionIdx.count { like[it] }.toDouble() / regionIdx.size
-        val v = median(FloatArray(regionIdx.size) { img.gray[regionIdx[it]] })
-        val edges = canny(img.gray, w, h, 0.33 * v, 0.665 * v)
-        val edgeDensity = regionIdx.count { edges[it] }.toDouble() / regionIdx.size
-        return Measurement(visible, edgeDensity, regionIdx.size.toDouble() / img.size)
+    private fun measure(img: Image, surface: BooleanArray, region: IntArray): Measurement {
+        val visible = region.count { surface[it] }.toDouble() / region.size
+        val brightness = median(FloatArray(region.size) { img.gray[region[it]] })
+        val edges = canny(img.gray, img.width, img.height, 0.33 * brightness, 0.665 * brightness)
+        val edgeDensity = region.count { edges[it] }.toDouble() / region.size
+        return Measurement(visible, edgeDensity, region.size.toDouble() / img.size)
     }
 
     /** 책상 영역 = 책상 색 덩어리(가장 큰 것)의 볼록 껍질에서 가장자리 띠를 뺀 곳 */
