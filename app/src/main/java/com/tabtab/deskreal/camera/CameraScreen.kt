@@ -179,7 +179,7 @@ fun CameraScreen(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            previewError = "사진을 불러오지 못했어요. 다시 촬영해 주세요."
+            previewError = "Couldn't load the photo. Please retake it."
         }
     }
 
@@ -241,16 +241,16 @@ fun CameraScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(modifier = Modifier.semantics { contentDescription = "뒤로 가기" }, onClick = {
+            IconButton(modifier = Modifier.semantics { contentDescription = "Back" }, onClick = {
                 if (showCaptionStep && !isUploading) showCaptionStep = false else discardAndBack()
             }, enabled = !isUploading) {
                 ForestIcon("back", Modifier.size(22.dp), foreground)
             }
             Text(
                 text = when {
-                    photoPath == null -> "지금의 책상 담기"
-                    showCaptionStep -> "오늘의 기록 남기기"
-                    else -> "이 사진으로 남길까요?"
+                    photoPath == null -> "Capture your desk"
+                    showCaptionStep -> "Save today's record"
+                    else -> "Use this photo?"
                 },
                 color = foreground,
                 fontWeight = FontWeight.Bold,
@@ -268,7 +268,7 @@ fun CameraScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 8.dp))
             } else if (photoPath == null && isLate) {
-                Text("늦게 인증", color = foreground.copy(alpha = 0.75f),
+                Text("Late", color = foreground.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(start = 8.dp))
             }
@@ -328,16 +328,16 @@ fun CameraScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
             ) {
                 ForestIcon("camera", Modifier.size(48.dp), ForestPalette.Green)
-                Text("카메라 권한이 필요해요.", fontWeight = FontWeight.Bold,
+                Text("Camera permission needed.", fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge)
-                Text("책상 사진을 찍으려면 카메라 사용을 허용해 주세요.",
+                Text("Allow camera access to take a desk photo.",
                     color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    shape = RoundedCornerShape(14.dp)) { Text("권한 허용하기") }
+                    shape = RoundedCornerShape(14.dp)) { Text("Allow permission") }
                 TextButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:${context.packageName}")))
-                }) { Text("앱 설정에서 권한 변경") }
+                }) { Text("Change permission in app settings") }
             }
         }
         uploadError?.let { message ->
@@ -415,7 +415,7 @@ private fun CameraCapture(
                         initialization.get()
                         controller.bindToLifecycle(lifecycleOwner)
                     } catch (exception: Exception) {
-                        errorMessage = "카메라를 열지 못했어요."
+                        errorMessage = "Couldn't open the camera."
                     }
                 }
             },
@@ -471,7 +471,7 @@ private fun CameraCapture(
                 if (guideEnabled && referenceBitmap != null) {
                     Image(
                         bitmap = referenceBitmap.asImageBitmap(),
-                        contentDescription = "구도를 맞추기 위한 기준 사진 가이드",
+                        contentDescription = "Reference photo guide for framing",
                         contentScale = ContentScale.Fit,
                         alpha = guideAlpha,
                         modifier = Modifier.fillMaxSize()
@@ -482,7 +482,7 @@ private fun CameraCapture(
 
         when {
             referenceGuide.isLoading -> Text(
-                "기준 사진을 불러오는 중이에요.",
+                "Loading the reference photo.",
                 style = MaterialTheme.typography.bodySmall
             )
 
@@ -492,7 +492,7 @@ private fun CameraCapture(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("기준 사진 가이드", style = MaterialTheme.typography.labelLarge)
+                    Text("Reference photo guide", style = MaterialTheme.typography.labelLarge)
                     Switch(
                         checked = guideEnabled,
                         onCheckedChange = { guideEnabled = it },
@@ -507,7 +507,7 @@ private fun CameraCapture(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "진하기 ${(guideAlpha * 100).roundToInt()}%",
+                        text = "Opacity ${(guideAlpha * 100).roundToInt()}%",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Slider(
@@ -531,12 +531,12 @@ private fun CameraCapture(
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = onRetryGuide, enabled = !isCapturing) {
-                    Text("다시 불러오기", color = Color.White)
+                    Text("Reload", color = Color.White)
                 }
             }
 
             else -> Text(
-                "기준 사진을 등록하면 구도 가이드를 볼 수 있어요.",
+                "Add a reference photo to see the framing guide.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -590,7 +590,7 @@ private fun CameraCapture(
 
                                 if (active.get()) {
                                     isCapturing = false
-                                    errorMessage = "촬영에 실패했어요. 다시 시도해 주세요."
+                                    errorMessage = "Capture failed. Please try again."
                                 }
                             }
                         }
@@ -598,7 +598,7 @@ private fun CameraCapture(
                 } catch (exception: Exception) {
                     outputFile?.delete()
                     isCapturing = false
-                    errorMessage = "사진을 저장하지 못했어요. 다시 시도해 주세요."
+                    errorMessage = "Couldn't save the photo. Please try again."
                 }
             },
             // 기준 사진 로딩 직후 프레임 비율이 바뀔 수 있으므로 로딩 중 촬영은 잠시 막는다.
@@ -613,7 +613,7 @@ private fun CameraCapture(
             contentPadding = PaddingValues(0.dp),
             border = BorderStroke(3.dp, Color.White.copy(alpha = 0.6f)),
             modifier = Modifier.size(78.dp).align(Alignment.CenterHorizontally)
-                .semantics { contentDescription = "사진 촬영" }
+                .semantics { contentDescription = "Take photo" }
         ) {
             if (isCapturing) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp,
                 color = ForestPalette.Green)
@@ -621,10 +621,10 @@ private fun CameraCapture(
         }
         Text(
             when {
-                isCapturing -> "촬영 중…"
-                referenceGuide.isLoading -> "기준 사진을 불러오는 중…"
-                !cameraReady -> "카메라 준비 중…"
-                else -> "정돈된 모습도, 어질러진 모습도 그대로."
+                isCapturing -> "Capturing…"
+                referenceGuide.isLoading -> "Loading reference photo…"
+                !cameraReady -> "Preparing camera…"
+                else -> "Tidy or messy, just as it is."
             },
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.65f),
@@ -662,7 +662,7 @@ private fun rememberReferencePhotoGuide(): Pair<ReferencePhotoGuideState, () -> 
     LaunchedEffect(uid, retryCount) {
         val requestUid = uid
         if (requestUid == null) {
-            state = ReferencePhotoGuideState(errorMessage = "기준 사진을 보려면 로그인해 주세요.")
+            state = ReferencePhotoGuideState(errorMessage = "Log in to see the reference photo.")
             return@LaunchedEffect
         }
         state = ReferencePhotoGuideState(ownerUid = requestUid, isLoading = true)
@@ -702,7 +702,7 @@ private fun rememberReferencePhotoGuide(): Pair<ReferencePhotoGuideState, () -> 
             if (auth.currentUser?.uid == requestUid) {
                 state = ReferencePhotoGuideState(
                     ownerUid = requestUid,
-                    errorMessage = "기준 사진 로딩이 지연되고 있어요. 가이드 없이도 촬영할 수 있어요."
+                    errorMessage = "The reference photo is slow to load. You can still shoot without the guide."
                 )
             }
         } catch (exception: CancellationException) {
@@ -711,7 +711,7 @@ private fun rememberReferencePhotoGuide(): Pair<ReferencePhotoGuideState, () -> 
             if (auth.currentUser?.uid == requestUid) {
                 state = ReferencePhotoGuideState(
                     ownerUid = requestUid,
-                    errorMessage = "기준 사진을 불러오지 못했어요. 가이드 없이도 촬영할 수 있어요."
+                    errorMessage = "Couldn't load the reference photo. You can still shoot without the guide."
                 )
             }
         }

@@ -122,7 +122,7 @@ class FirebaseLikeRepository(
         const val RECORDS = "records"
         const val LIKES = "likes"
         const val USERS = "users"
-        const val UNKNOWN_NICKNAME = "알 수 없음"
+        const val UNKNOWN_NICKNAME = "Unknown"
         const val MAX_CONCURRENT = 4
         const val TAG = "LikeRepository"
     }

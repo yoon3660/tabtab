@@ -54,7 +54,7 @@ fun PhotoCompareStep(
         ) {
             when {
                 capturedBitmap != null -> Image(
-                    capturedBitmap.asImageBitmap(), "촬영한 책상 사진",
+                    capturedBitmap.asImageBitmap(), "Captured desk photo",
                     Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
                 capturedError != null -> Text(capturedError, Modifier.padding(24.dp),
@@ -67,44 +67,44 @@ fun PhotoCompareStep(
                         .clip(RoundedCornerShape(12.dp)).background(ForestPalette.Background)
                         .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Image(referenceBitmap.asImageBitmap(), "등록된 기준 사진",
+                    Image(referenceBitmap.asImageBitmap(), "Registered reference photo",
                         Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)),
                         contentScale = ContentScale.Crop)
-                    Text("기준 사진", style = MaterialTheme.typography.labelSmall,
+                    Text("Reference photo", style = MaterialTheme.typography.labelSmall,
                         color = ForestPalette.Muted, modifier = Modifier.padding(vertical = 3.dp))
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("오늘의 책상", color = ForestPalette.Muted,
+            Text("Today's desk", color = ForestPalette.Muted,
                 style = MaterialTheme.typography.bodyMedium)
             when {
                 isScoring -> Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
                         color = ForestPalette.Green)
-                    Text("점수 확인 중", style = MaterialTheme.typography.bodySmall,
+                    Text("Checking score", style = MaterialTheme.typography.bodySmall,
                         color = ForestPalette.Muted)
                 }
-                score != null -> Text("${score}점", color = ForestPalette.Green,
+                score != null -> Text("$score pts", color = ForestPalette.Green,
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                else -> Text("점수 없음", color = ForestPalette.Muted,
+                else -> Text("No score", color = ForestPalette.Muted,
                     style = MaterialTheme.typography.bodySmall)
             }
         }
         if (!isScoring && score == null && capturedBitmap != null) {
-            Text(if (isReferenceLoading) "기준 사진을 불러오고 있어요." else "점수 없이도 기록할 수 있어요.",
+            Text(if (isReferenceLoading) "Loading the reference photo." else "You can save it even without a score.",
                 color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onRetake, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, ForestPalette.Line)) {
-                Text("다시 촬영", color = ForestPalette.Ink)
+                Text("Retake", color = ForestPalette.Ink)
             }
             Button(onClick = onContinue, enabled = capturedBitmap != null && !isScoring,
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
-                Text("이 사진 선택")
+                Text("Use this photo")
             }
         }
     }
@@ -130,32 +130,32 @@ fun CaptionStep(
         Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp))
             .background(ForestPalette.Panel), contentAlignment = Alignment.Center) {
             capturedBitmap?.let { bitmap ->
-                Image(bitmap.asImageBitmap(), "저장할 책상 사진", Modifier.fillMaxSize(),
+                Image(bitmap.asImageBitmap(), "Desk photo to save", Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit)
             }
             score?.let {
                 Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     shape = RoundedCornerShape(12.dp), color = ForestPalette.Background) {
-                    Text("${it}점", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    Text("${it} pts", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         color = ForestPalette.Green, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Text("누구와 함께 볼까요?", style = MaterialTheme.typography.titleMedium,
+        Text("Who can see it?", style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold, color = ForestPalette.Ink)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrivacyOption("친구 공개", "friends", selected = isPublic, enabled = !isUploading,
+            PrivacyOption("Friends", "friends", selected = isPublic, enabled = !isUploading,
                 onClick = { onPublicChange(true) }, modifier = Modifier.weight(1f))
-            PrivacyOption("나만 보기", "lock", selected = !isPublic, enabled = !isUploading,
+            PrivacyOption("Only me", "lock", selected = !isPublic, enabled = !isUploading,
                 onClick = { onPublicChange(false) }, modifier = Modifier.weight(1f))
         }
-        Text(if (isPublic) "친구들이 사진과 한 줄을 보고 하트를 남길 수 있어요." else "나의 기록에만 저장돼요.",
+        Text(if (isPublic) "Friends can see your photo and note, and leave a heart." else "Saved only to your history.",
             style = MaterialTheme.typography.bodySmall, color = ForestPalette.Muted)
         OutlinedTextField(
             value = caption,
             onValueChange = { onCaptionChange(it.replace("\n", " ").replace("\r", " ").take(CAPTION_MAX_LENGTH)) },
-            label = { Text("오늘의 한 줄 (선택)") },
-            placeholder = { Text("오늘의 책상에 한 줄을 더해 보세요.") },
+            label = { Text("Today's note (optional)") },
+            placeholder = { Text("Add a line about today's desk.") },
             supportingText = { Text("${caption.length}/$CAPTION_MAX_LENGTH") },
             singleLine = true, enabled = !isUploading,
             shape = RoundedCornerShape(14.dp),
@@ -176,10 +176,10 @@ fun CaptionStep(
                 ForestIcon("check", Modifier.size(18.dp), MaterialTheme.colorScheme.onPrimary)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(if (isUploading) "저장 중…" else "기록 저장")
+            Text(if (isUploading) "Saving…" else "Save record")
         }
         TextButton(onClick = onBackToCompare, enabled = !isUploading,
-            modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("사진 다시 확인") }
+            modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Review photo again") }
         Spacer(Modifier.height(4.dp))
     }
 }

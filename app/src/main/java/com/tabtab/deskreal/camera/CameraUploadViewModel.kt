@@ -76,7 +76,7 @@ class CameraUploadViewModel(
 
         if (uid == null) {
             _uiState.value = CameraUploadUiState(
-                errorMessage = "로그인이 필요해요."
+                errorMessage = "Please log in."
             )
             return
         }
@@ -130,7 +130,7 @@ class CameraUploadViewModel(
                 )
 
                 check(auth.currentUser?.uid == uid) {
-                    "로그인 계정이 변경됐어요."
+                    "The logged-in account has changed."
                 }
 
                 val submittedAtMillis = System.currentTimeMillis()
@@ -142,7 +142,7 @@ class CameraUploadViewModel(
                     submittedAtMillis
                 )
                 check(recheck.missionStartedAt == missionStartedAt) {
-                    recheck.errorMessage ?: "미션이 변경됐어요. 다시 촬영해 주세요."
+                    recheck.errorMessage ?: "The mission changed. Please retake the photo."
                 }
 
                 repository.saveRecord(
@@ -173,14 +173,14 @@ class CameraUploadViewModel(
             } catch (exception: Exception) {
                 Log.w(
                     "CameraUploadViewModel",
-                    "인증 기록 저장 실패",
+                    "Failed to save certification record",
                     exception
                 )
 
                 _uiState.value = if (auth.currentUser?.uid == uid) {
                     CameraUploadUiState(
                         errorMessage =
-                            "인증 저장 실패: ${exception.message ?: "다시 시도해 주세요."}"
+                            "Couldn't save: ${exception.message ?: "Please try again."}"
                     )
                 } else {
                     CameraUploadUiState()

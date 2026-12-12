@@ -65,15 +65,15 @@ fun ProfileScreen(
 
     val scheduleNotificationTest by rememberUpdatedState<() -> Unit> {
         val message = when {
-            busy -> "저장이 끝난 뒤 다시 시도해 주세요."
+            busy -> "Please try again after saving finishes."
             state.profile?.referencePhotoUrl.isNullOrBlank() ->
-                "기준 사진을 먼저 등록해 주세요."
-            !notificationsEnabled -> "알림을 먼저 켜 주세요."
+                "Please add a reference photo first."
+            !notificationsEnabled -> "Please turn on notifications first."
             MissionStore.load(context)?.status == MissionStatus.COMPLETED ->
-                "오늘 이미 인증했어요. 다른 테스트 계정을 사용해 주세요."
+                "You already certified today. Please use another test account."
             else -> {
                 MissionScheduler.scheduleTest(context, 10_000L)
-                "10초 뒤 테스트 알림을 예약했어요."
+                "Test alert scheduled in 10 seconds."
             }
         }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -102,7 +102,7 @@ fun ProfileScreen(
             cameraLauncher.launch(uri)
         } catch (e: ActivityNotFoundException) {
             Log.w("ProfileScreen", "카메라 앱 없음", e)
-            cameraError = "사진을 찍을 수 있는 카메라 앱이 없어요."
+            cameraError = "No camera app available to take a photo."
         }
     }
 
@@ -112,7 +112,7 @@ fun ProfileScreen(
         if (granted) {
             launchCamera()
         } else {
-            cameraError = "카메라 권한을 허용해야 사진을 찍을 수 있어요."
+            cameraError = "Allow camera permission to take photos."
         }
     }
 
@@ -129,11 +129,11 @@ fun ProfileScreen(
                 IconButton(
                     onClick = onBack,
                     enabled = !busy,
-                    modifier = Modifier.semantics { contentDescription = "뒤로 가기" }
+                    modifier = Modifier.semantics { contentDescription = "Back" }
                 ) {
                     ForestIcon("back")
                 }
-                Text("내 프로필", style = MaterialTheme.typography.titleLarge)
+                Text("My profile", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.weight(1f))
                 // 시스템 알림 설정(권한). 무작위 알림 요일·시간대와는 별개다.
                 // 길게 누르면 10초 뒤 테스트 알림 (개발용)
@@ -172,7 +172,7 @@ fun ProfileScreen(
                             IconButton(
                                 onClick = viewModel::startEditNickname,
                                 enabled = !busy,
-                                modifier = Modifier.semantics { contentDescription = "닉네임 수정" }
+                                modifier = Modifier.semantics { contentDescription = "Edit nickname" }
                             ) {
                                 ForestIcon("edit", Modifier.size(18.dp))
                             }
@@ -192,8 +192,8 @@ fun ProfileScreen(
                             .padding(22.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        ProfileStat(monthlyRecordCount?.toString() ?: "—", "이번 달 기록")
-                        ProfileStat(friendCount?.toString() ?: "—", "친구")
+                        ProfileStat(monthlyRecordCount?.toString() ?: "—", "This month")
+                        ProfileStat(friendCount?.toString() ?: "—", "Friends")
                     }
                 }
 
@@ -202,12 +202,12 @@ fun ProfileScreen(
                         Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("기준 사진", style = MaterialTheme.typography.titleMedium)
+                        Text("Reference photo", style = MaterialTheme.typography.titleMedium)
 
                         if (!profile.referencePhotoUrl.isNullOrBlank()) {
                             SubcomposeAsyncImage(
                                 model = profile.referencePhotoUrl,
-                                contentDescription = "내 기준 책상 사진",
+                                contentDescription = "My reference desk photo",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth()
                                     .aspectRatio(4f / 3f)
@@ -226,7 +226,7 @@ fun ProfileScreen(
                                         Modifier.fillMaxSize(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("사진을 불러오지 못했어요.", color = ForestPalette.Muted)
+                                        Text("Couldn't load the photo.", color = ForestPalette.Muted)
                                     }
                                 }
                             )
@@ -239,11 +239,11 @@ fun ProfileScreen(
                             ) {
                                 ForestIcon("camera", Modifier.size(30.dp))
                                 Text(
-                                    "평소의 책상을 한 장 등록해 주세요.",
+                                    "Add one photo of your usual desk.",
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    "등록을 마치면 미션 알림이 시작돼요.",
+                                    "Mission alerts start once it's added.",
                                     color = ForestPalette.Muted,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
@@ -258,7 +258,7 @@ fun ProfileScreen(
                             ) {
                                 CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
-                                Text("저장 중…")
+                                Text("Saving…")
                             }
                         } else {
                             // 등록/변경: 카메라로 찍기 또는 갤러리에서 고르기
@@ -268,7 +268,7 @@ fun ProfileScreen(
                                         PackageManager.PERMISSION_GRANTED
                                     if (granted) launchCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
                                 }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
-                                    ForestIcon("camera", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("사진 찍기")
+                                    ForestIcon("camera", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Take photo")
                                 }
 
                                 OutlinedButton(
@@ -283,7 +283,7 @@ fun ProfileScreen(
                                     enabled = !busy,
                                     modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                                 ) {
-                                    Text("갤러리에서 선택")
+                                    Text("Choose from gallery")
                                 }
                             }
                         }
@@ -315,10 +315,10 @@ fun ProfileScreen(
 
             else -> item {
                 Text(
-                    state.errorMessage ?: "프로필을 확인해 주세요.",
+                    state.errorMessage ?: "Please check your profile.",
                     color = MaterialTheme.colorScheme.error
                 )
-                TextButton(onClick = viewModel::load) { Text("다시 시도") }
+                TextButton(onClick = viewModel::load) { Text("Try again") }
             }
         }
 
@@ -330,14 +330,14 @@ fun ProfileScreen(
             ) {
                 ForestIcon("friends", Modifier.size(19.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("친구 관리")
+                Text("Manage friends")
             }
             TextButton(
                 onClick = { confirmLogout = true },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("로그아웃", color = ForestPalette.Muted)
+                Text("Log out", color = ForestPalette.Muted)
             }
         }
     }
@@ -349,13 +349,13 @@ fun ProfileScreen(
 
         AlertDialog(
             onDismissRequest = { if (!state.isSaving) viewModel.cancelEditNickname() },
-            title = { Text("닉네임 변경") },
+            title = { Text("Change nickname") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         nickname,
                         { nickname = it },
-                        label = { Text("닉네임 (2~12자)") },
+                        label = { Text("Nickname (2-12 chars)") },
                         singleLine = true,
                         enabled = !state.isSaving,
                         isError = state.nicknameError != null
@@ -370,12 +370,12 @@ fun ProfileScreen(
                     onClick = { viewModel.saveNickname(nickname) },
                     enabled = !state.isSaving
                 ) {
-                    Text(if (state.isSaving) "저장 중…" else "저장")
+                    Text(if (state.isSaving) "Saving…" else "Save")
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelEditNickname, enabled = !state.isSaving) {
-                    Text("취소")
+                    Text("Cancel")
                 }
             }
         )
@@ -384,17 +384,17 @@ fun ProfileScreen(
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            title = { Text("로그아웃할까요?") },
+            title = { Text("Log out?") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLogout = false
                     onLogout()
                 }) {
-                    Text("로그아웃")
+                    Text("Log out")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) { Text("취소") }
+                TextButton(onClick = { confirmLogout = false }) { Text("Cancel") }
             }
         )
     }
@@ -407,7 +407,7 @@ private fun NotificationBell(
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    val description = if (notificationsEnabled) "알림 설정" else "알림이 꺼져 있어요. 알림 켜기"
+    val description = if (notificationsEnabled) "Notification settings" else "Notifications are off. Turn on"
     Box(
         Modifier.size(44.dp)
             .clip(CircleShape)

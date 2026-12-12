@@ -5,7 +5,7 @@ package com.tabtab.deskreal.auth
  * (문서 ID에는 / 를 못 쓰고, . 이나 .. 도 안 됨)
  */
 object NicknameRule {
-    const val MESSAGE = "닉네임은 2~12자 한글, 영문, 숫자, _만 쓸 수 있습니다."
+    const val MESSAGE = "Nicknames can be 2-12 characters: Korean or English letters, numbers, and _ only."
 
     private val pattern = Regex("^[가-힣a-zA-Z0-9_]{2,12}$")
 

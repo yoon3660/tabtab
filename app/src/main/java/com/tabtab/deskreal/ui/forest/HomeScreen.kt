@@ -37,71 +37,71 @@ fun HomeScreen(
             Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d",Locale.ENGLISH)).uppercase(),
                 style=MaterialTheme.typography.labelMedium,color=ForestPalette.Muted,letterSpacing=1.sp)
             Spacer(Modifier.height(10.dp))
-            Text("지금 책상,\n그대로.",style=MaterialTheme.typography.headlineLarge)
+            Text("Your desk,\nright now.",style=MaterialTheme.typography.headlineLarge)
         }
         item {
             when {
                 state.isProfileLoading -> LoadingHomeCard()
-                state.profileError!=null -> HomeNotice(state.profileError,"다시 시도",onRetry)
+                state.profileError!=null -> HomeNotice(state.profileError,"Try again",onRetry)
                 !hasReference -> ForestTaskCard(
-                    title="기준 사진을\n먼저 등록해 주세요.",
-                    message="평소의 책상 사진 한 장이면 돼요.\n등록을 마치면 미션 알림이 시작돼요.",
-                    action="기준 사진 등록",icon="camera",onClick=onReference
+                    title="Please add a\nreference photo first.",
+                    message="Just one photo of your usual desk.\nMission alerts start once it's added.",
+                    action="Add reference photo",icon="camera",onClick=onReference
                 )
                 todayRecord!=null || mission.status==MissionStatus.COMPLETED -> ForestTaskCard(
-                    title="오늘의 기록 완료",message="친구들의 책상도 만나보세요.",
-                    action="친구들의 책상 보기",icon="friends",onClick=onFriends
+                    title="Today's record is done",message="Check out your friends' desks too.",
+                    action="View friends' desks",icon="friends",onClick=onFriends
                 )
                 mission.status==MissionStatus.RUNNING -> ForestTaskCard(
-                    title="오늘의 순간이 열렸어요",message="지금의 책상을 담아주세요.",
-                    action="지금 촬영하기",icon="camera",onClick=onCamera,
+                    title="Today's moment is open",message="Capture your desk as it is.",
+                    action="Take photo now",icon="camera",onClick=onCamera,
                     countdown=formatMissionTime(mission.remainingMillis)
                 )
                 else -> ForestTaskCard(
-                    title="지금의 책상을 남겨보세요.",
+                    title="Capture your desk right now.",
                     message=if(mission.status==MissionStatus.READY)
-                        (if(alarmToday) "오늘의 알림은 무작위 시간에 도착해요." else "오늘은 알림이 없어요. 하루 한 번, 언제든 인증할 수 있어요.")
+                        (if(alarmToday) "Today's alert arrives at a random time." else "No alert today. You can certify once a day, anytime.")
                     else null,
-                    action="지금 인증하기",icon="camera",onClick=onCamera
+                    action="Certify now",icon="camera",onClick=onCamera
                 )
             }
         }
         if(!notificationsEnabled && hasReference) item {
-            HomeNotice("알림이 꺼져 있어요.","알림 켜기",onEnableNotifications)
+            HomeNotice("Notifications are off.","Turn on notifications",onEnableNotifications)
         }
         item {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("최근 기록",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
-                TextButton(onClick=onHistory) { Text("모두 보기"); Spacer(Modifier.width(4.dp)); ForestIcon("arrow",Modifier.size(16.dp)) }
+                Text("Recent records",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                TextButton(onClick=onHistory) { Text("View all"); Spacer(Modifier.width(4.dp)); ForestIcon("arrow",Modifier.size(16.dp)) }
             }
         }
         item {
             when {
                 state.isRecordsLoading -> LoadingHomeCard()
-                state.recordsError!=null -> HomeNotice(state.recordsError,"다시 시도",onRetry)
+                state.recordsError!=null -> HomeNotice(state.recordsError,"Try again",onRetry)
                 state.latest==null -> Box(Modifier.fillMaxWidth().background(ForestPalette.Panel,RoundedCornerShape(20.dp))
                     .padding(30.dp),contentAlignment=Alignment.Center) {
                     Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         ForestIcon("camera",Modifier.size(32.dp),ForestPalette.Muted)
-                        Text("아직 남긴 사진이 없어요.",color=ForestPalette.Muted)
+                        Text("No photos yet.",color=ForestPalette.Muted)
                     }
                 }
                 else -> {
                     val record=state.latest
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                         .border(1.dp,ForestPalette.Line,RoundedCornerShape(20.dp)).clickable(onClick=onOpenRecord)) {
-                        SubcomposeAsyncImage(model=record.photoUrl,contentDescription="나의 최근 책상 사진",
+                        SubcomposeAsyncImage(model=record.photoUrl,contentDescription="My recent desk photo",
                             modifier=Modifier.fillMaxWidth().aspectRatio(1.15f).background(ForestPalette.Panel),
                             contentScale=ContentScale.Crop,
                             loading={ Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) } },
-                            error={ Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) { Text("사진을 불러오지 못했어요.",color=ForestPalette.Muted) } })
+                            error={ Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) { Text("Couldn't load the photo.",color=ForestPalette.Muted) } })
                         Row(Modifier.padding(16.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text(record.date.format(DateTimeFormatter.ofPattern("M.d"))+" · "+record.time.format(DateTimeFormatter.ofPattern("HH:mm")),
                                 style=MaterialTheme.typography.bodySmall,color=ForestPalette.Muted,modifier=Modifier.weight(1f))
-                            if(record.isLate) Text("늦게 인증",style=MaterialTheme.typography.labelMedium,color=ForestPalette.Muted)
+                            if(record.isLate) Text("Late",style=MaterialTheme.typography.labelMedium,color=ForestPalette.Muted)
                             if(!record.isPublic) ForestIcon("lock",Modifier.size(15.dp),ForestPalette.Muted)
-                            record.score?.let { Text("${it}점",fontWeight=FontWeight.Bold,color=ForestPalette.Green) }
+                            record.score?.let { Text("${it} pts",fontWeight=FontWeight.Bold,color=ForestPalette.Green) }
                         }
                         if(!record.caption.isNullOrBlank()) Text(record.caption,
                             Modifier.padding(start=16.dp,end=16.dp,bottom=16.dp),style=MaterialTheme.typography.bodyMedium)

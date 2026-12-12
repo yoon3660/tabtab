@@ -97,9 +97,9 @@ class CalendarViewModel : ViewModel() {
             try {
                 val reference = db.collection("records").document(record.id)
                 db.runTransaction { transaction ->
-                    check(auth.currentUser?.uid == uid) { "로그인 계정이 변경됐어요." }
+                    check(auth.currentUser?.uid == uid) { "The logged-in account has changed." }
                     val snapshot = transaction.get(reference)
-                    check(snapshot.exists() && snapshot.getString("userId") == uid) { "내 기록만 변경할 수 있어요." }
+                    check(snapshot.exists() && snapshot.getString("userId") == uid) { "You can only change your own records." }
                     transaction.update(reference, "isPublic", isPublic)
                 }.await()
                 if (!isCurrent(uid, token)) return@launch
@@ -118,7 +118,7 @@ class CalendarViewModel : ViewModel() {
                 Log.w(TAG, "기록 공개 여부 변경 실패", e)
                 _uiState.update { it.copy(isSavingVisibility = false,
                     visibilityError = if (it.selectedRecord?.id == record.id)
-                        "공개 설정을 변경하지 못했어요. 다시 시도해 주세요." else null) }
+                        "Couldn't change visibility. Please try again." else null) }
             }
         }
     }
@@ -178,7 +178,7 @@ class CalendarViewModel : ViewModel() {
             } catch (e: Exception) {
                 if (!isCurrent(uid, token) || request != loadGeneration) return@launch
                 Log.w(TAG, "인증 기록 불러오기 실패", e)
-                _uiState.update { it.copy(isLoading = false, errorMessage = "인증 기록을 불러오지 못했어요") }
+                _uiState.update { it.copy(isLoading = false, errorMessage = "Couldn't load certification records") }
             }
         }
     }
@@ -219,7 +219,7 @@ class CalendarViewModel : ViewModel() {
                 LikersDialogState(
                     recordId = record.id,
                     isLoading = false,
-                    errorMessage = "하트 누른 친구를 불러오지 못했어요."
+                    errorMessage = "Couldn't load who sent hearts."
                 )
             }
 

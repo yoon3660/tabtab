@@ -173,7 +173,7 @@ private fun ForestSignedIn(
         missionViewModel.complete(saved.missionStartedAt,saved.submittedAtMillis,saved.isLate)
         cameraUploadViewModel.reset()
         page=null; tab="home"; popup=false
-        Toast.makeText(context,"오늘의 책상을 기록했어요.",Toast.LENGTH_SHORT).show()
+        Toast.makeText(context,"Today's desk is recorded.",Toast.LENGTH_SHORT).show()
     }
     BackHandler(enabled=page==null && tab!="home") { tab="home" }
     BackHandler(enabled=page!=null) {
@@ -252,17 +252,17 @@ private fun ForestSignedIn(
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         ForestIcon("camera",Modifier.size(20.dp),ForestPalette.Green)
                         Spacer(Modifier.width(8.dp))
-                        Text("지금, DeskReal!",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                        Text("Now, DeskReal!",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                         IconButton(onClick={popup=false},modifier=Modifier.size(32.dp)
-                            .semantics {contentDescription="미션 알림 닫기"}) {ForestIcon("close",Modifier.size(17.dp))}
+                            .semantics {contentDescription="Close mission alert"}) {ForestIcon("close",Modifier.size(17.dp))}
                     }
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("지금의 책상을 담아주세요.",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                        Text("Capture your desk as it is.",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                         Text(formatMissionTime(mission.remainingMillis),fontSize=24.sp,fontWeight=FontWeight.Bold,color=ForestPalette.Green)
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-                        TextButton(onClick={popup=false}) {Text("나중에")}
-                        Button(onClick=openCamera) {Text("지금 촬영하기")}
+                        TextButton(onClick={popup=false}) {Text("Later")}
+                        Button(onClick=openCamera) {Text("Take photo now")}
                     }
                 }
             }
@@ -280,7 +280,7 @@ private fun ForestTopBar(nickname:String,onProfile:()->Unit,onLogoLongPress:()->
             Text("DeskReal",fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp,
                 modifier=Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onLongPress={ currentLongPress() }) })
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick=onProfile)
-                .semantics { contentDescription="내 프로필" },contentAlignment=Alignment.Center) {
+                .semantics { contentDescription="My profile" },contentAlignment=Alignment.Center) {
                 ForestAvatar(nickname,size=36.dp)
             }
         }
@@ -294,7 +294,7 @@ private fun ForestBottomBar(selected:String,hasRequests:Boolean,onSelect:(String
             HorizontalDivider(color=ForestPalette.Line)
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp).padding(horizontal=17.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly) {
-                listOf(Triple("home","홈","home"),Triple("history","기록","calendar"),Triple("friends","친구","friends")).forEach { (id,label,icon) ->
+                listOf(Triple("home","Home","home"),Triple("history","History","calendar"),Triple("friends","Friends","friends")).forEach { (id,label,icon) ->
                     val color=if(selected==id) ForestPalette.Green else ForestPalette.Muted
                     Row(Modifier.weight(1f).padding(horizontal=4.dp).height(46.dp)
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
@@ -308,7 +308,7 @@ private fun ForestBottomBar(selected:String,hasRequests:Boolean,onSelect:(String
                                 fontWeight=if(selected==id) FontWeight.Bold else FontWeight.Medium)
                             if(id=="friends" && hasRequests) Box(Modifier.align(Alignment.TopEnd).offset(x=7.dp,y=(-1).dp)
                                 .size(5.dp).background(ForestPalette.Green,CircleShape)
-                                .semantics {contentDescription="새 친구 요청"})
+                                .semantics {contentDescription="New friend request"})
                         }
                     }
                 }

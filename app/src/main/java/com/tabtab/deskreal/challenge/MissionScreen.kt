@@ -51,10 +51,10 @@ fun MissionScreen(
     ) {
         Text(
             text = when (state.status) {
-                MissionStatus.READY -> "지금의 책상을 남겨보세요"
-                MissionStatus.RUNNING -> "책상 사진을 인증해 주세요"
-                MissionStatus.COMPLETED -> "오늘 인증 완료!"
-                MissionStatus.TIMED_OUT -> "5분이 지났어요"
+                MissionStatus.READY -> "Capture your desk right now"
+                MissionStatus.RUNNING -> "Certify your desk photo"
+                MissionStatus.COMPLETED -> "Certified for today!"
+                MissionStatus.TIMED_OUT -> "The 5 minutes are up"
             },
             style = MaterialTheme.typography.titleLarge
         )
@@ -70,14 +70,14 @@ fun MissionScreen(
             Text(
                 text = when (state.status) {
                     MissionStatus.READY ->
-                        "알림이 오기 전에도 인증할 수 있어요.\n알림이 오면 5분 타이머가 시작돼요."
+                        "You can certify even before the alert.\nWhen it arrives, a 5-minute timer starts."
 
                     MissionStatus.TIMED_OUT ->
-                        "오늘 23:59까지는 늦게 인증으로 남길 수 있어요."
+                        "You can still certify as late until 23:59 today."
 
                     else ->
-                        if (state.completedLate) "늦게 인증으로 기록했어요."
-                        else "오늘의 책상을 남겼어요."
+                        if (state.completedLate) "Recorded as a late certification."
+                        else "Today's desk is recorded."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -89,17 +89,17 @@ fun MissionScreen(
         when (state.status) {
             // 알림 전(평소)과 5분이 지난 뒤에도 인증할 수 있다
             MissionStatus.READY, MissionStatus.TIMED_OUT ->
-                Button(onClick = onOpenCamera) { Text("지금 인증하기") }
+                Button(onClick = onOpenCamera) { Text("Certify now") }
 
             MissionStatus.RUNNING ->
-                Button(onClick = onOpenCamera) { Text("인증 사진 촬영") }
+                Button(onClick = onOpenCamera) { Text("Take certification photo") }
 
             MissionStatus.COMPLETED ->
-                OutlinedButton(onClick = viewModel::reset) { Text("다시 하기 (테스트)") }
+                OutlinedButton(onClick = viewModel::reset) { Text("Reset (test)") }
         }
 
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onBack) { Text("돌아가기") }
+        TextButton(onClick = onBack) { Text("Back") }
     }
 }
 
@@ -146,22 +146,22 @@ fun ChallengeTestScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 무작위 알림은 기준 사진을 등록하면 자동으로 켜지고, 로그아웃하면 꺼진다.
-        Text("무작위 시간 알림", style = MaterialTheme.typography.titleMedium)
+        Text("Random-time alerts", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
             text = when (alarmStatus) {
-                MissionAlarmStatus.ENABLED -> "켜짐 · 하루 한 번 무작위 시간에 알려 드려요."
+                MissionAlarmStatus.ENABLED -> "On · one alert a day at a random time."
                 MissionAlarmStatus.NO_REFERENCE_PHOTO ->
-                    "기준 사진을 등록하면 미션 알림이 시작돼요."
+                    "Mission alerts start once you add a reference photo."
 
                 MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION ->
-                    "알림 권한을 허용하면 미션 알림이 시작돼요."
+                    "Mission alerts start once you allow notifications."
 
                 MissionAlarmStatus.TURNED_OFF ->
-                    "꺼짐 · 프로필에서 다시 켤 수 있어요."
+                    "Off · you can turn it on again in your profile."
 
-                MissionAlarmStatus.LOGGED_OUT -> "꺼짐"
-                MissionAlarmStatus.UNKNOWN -> "확인하는 중이에요."
+                MissionAlarmStatus.LOGGED_OUT -> "Off"
+                MissionAlarmStatus.UNKNOWN -> "Checking…"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -170,12 +170,12 @@ fun ChallengeTestScreen(
         when (alarmStatus) {
             MissionAlarmStatus.NO_REFERENCE_PHOTO -> {
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onOpenProfile) { Text("기준 사진 등록하러 가기") }
+                Button(onClick = onOpenProfile) { Text("Go add a reference photo") }
             }
 
             MissionAlarmStatus.NEEDS_NOTIFICATION_PERMISSION -> {
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onEnableNotifications) { Text("알림 켜기") }
+                Button(onClick = onEnableNotifications) { Text("Turn on notifications") }
             }
 
             else -> Unit
@@ -187,17 +187,17 @@ fun ChallengeTestScreen(
             withNotificationPermission {
                 val sent = MissionNotifier.showMissionNotification(context)
                 testMessage = if (sent) null else
-                    "오늘은 이미 인증해서 알림이 오지 않아요. 미션 화면의 \"다시 하기\"를 누르면 다시 테스트할 수 있어요."
+                    "You already certified today, so no alert will arrive. Tap \"Reset\" on the mission screen to test again."
             }
-        }) { Text("테스트 알림 바로 보내기") }
+        }) { Text("Send test alert now") }
 
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = {
             withNotificationPermission {
                 MissionScheduler.scheduleTest(context, 60_000L)
-                testMessage = "1분 뒤 알림을 예약했어요. 앱을 닫고 기다려 보세요."
+                testMessage = "Alert scheduled in 1 minute. Close the app and wait."
             }
-        }) { Text("1분 뒤 알림 예약 (테스트)") }
+        }) { Text("Schedule alert in 1 minute (test)") }
 
         testMessage?.let {
             Spacer(Modifier.height(8.dp))
@@ -205,22 +205,22 @@ fun ChallengeTestScreen(
         }
 
         Spacer(Modifier.height(32.dp))
-        OutlinedButton(onClick = onOpenMission) { Text("미션 화면 열기") }
+        OutlinedButton(onClick = onOpenMission) { Text("Open mission screen") }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenCalendar) { Text("캘린더 열기") }
+        OutlinedButton(onClick = onOpenCalendar) { Text("Open calendar") }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenFriendFeed) { Text("친구 피드") }
+        OutlinedButton(onClick = onOpenFriendFeed) { Text("Friends feed") }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenScoreTest) { Text("점수 테스트 열기") }
+        OutlinedButton(onClick = onOpenScoreTest) { Text("Open score test") }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenProfile) { Text("내 프로필") }
+        OutlinedButton(onClick = onOpenProfile) { Text("My profile") }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenCamera) {  Text("카메라 테스트") }
+        OutlinedButton(onClick = onOpenCamera) {  Text("Camera test") }
     }
 }
 

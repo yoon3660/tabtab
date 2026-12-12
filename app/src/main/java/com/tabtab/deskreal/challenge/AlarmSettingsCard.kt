@@ -98,10 +98,10 @@ fun AlarmSettingsCard(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("무작위 알림", fontWeight = FontWeight.SemiBold)
+                Text("Random alerts", fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (enabled) "고른 요일, 시간대 안에서 하루 한 번 무작위로 알려 드려요."
-                    else "알림 없이 하루 한 번, 언제든 직접 인증할 수 있어요.",
+                    if (enabled) "You'll get one alert a day at a random time within your chosen days and window."
+                    else "No alerts. You can still certify once a day, anytime.",
                     color = ForestPalette.Muted,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -113,12 +113,12 @@ fun AlarmSettingsCard(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = ForestPalette.Green
                 ),
-                modifier = Modifier.semantics { contentDescription = "무작위 알림 받기" }
+                modifier = Modifier.semantics { contentDescription = "Receive random alerts" }
             )
         }
 
         if (enabled) {
-            Text("요일", style = MaterialTheme.typography.labelLarge)
+            Text("Days", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DayOfWeek.values().forEach { day ->
                     val bit = 1 shl (day.value - 1)
@@ -132,26 +132,26 @@ fun AlarmSettingsCard(
             }
             if (draft.days.isEmpty()) {
                 Text(
-                    "요일을 하나 이상 골라 주세요.",
+                    "Pick at least one day.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
 
-            Text("시간대", style = MaterialTheme.typography.labelLarge)
+            Text("Time window", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimeColumn("시작", startMinute, { startMinute = it }, Modifier.weight(1f))
-                TimeColumn("끝", endMinute, { endMinute = it }, Modifier.weight(1f))
+                TimeColumn("Start", startMinute, { startMinute = it }, Modifier.weight(1f))
+                TimeColumn("End", endMinute, { endMinute = it }, Modifier.weight(1f))
             }
             if (!timeValid) {
                 Text(
-                    "끝 시각은 시작보다 늦어야 해요.",
+                    "The end time must be later than the start.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
             } else if (draft.days.isNotEmpty()) {
                 Text(
-                    draft.summary() + " 사이에 알려 드려요.",
+                    "Alerts: " + draft.summary(),
                     color = ForestPalette.Green,
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium
@@ -168,11 +168,11 @@ fun AlarmSettingsCard(
             },
             enabled = canSave,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-        ) { Text("저장") }
+        ) { Text("Save") }
 
         if (justSaved) {
             Text(
-                if (saved.isActive) "저장했어요. 다음 알림부터 적용돼요." else "저장했어요. 알림이 오지 않아요.",
+                if (saved.isActive) "Saved. Applies from the next alert." else "Saved. You won't get alerts.",
                 color = ForestPalette.Muted,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -191,7 +191,7 @@ private fun DayChip(day: DayOfWeek, isSelected: Boolean, onClick: () -> Unit, mo
             .border(BorderStroke(1.dp, if (isSelected) ForestPalette.Green else ForestPalette.Line), shape)
             .clickable(onClick = onClick)
             .semantics {
-                contentDescription = day.koreanShort() + "요일"
+                contentDescription = day.name.lowercase().replaceFirstChar { it.uppercase() }
                 selected = isSelected
             },
         contentAlignment = Alignment.Center
@@ -199,6 +199,7 @@ private fun DayChip(day: DayOfWeek, isSelected: Boolean, onClick: () -> Unit, mo
         Text(
             day.koreanShort(),
             color = if (isSelected) Color.White else ForestPalette.Ink,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -236,7 +237,7 @@ private fun TimeColumn(label: String, minute: Int, onChange: (Int) -> Unit, modi
                     items = HOURS,
                     selectedIndex = hour,
                     onSelected = { onChange(it * 60 + minuteIndex * WHEEL_MINUTE_STEP) },
-                    description = "$label 시",
+                    description = "$label hours",
                     modifier = Modifier.width(52.dp)
                 )
                 Text(":", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ForestPalette.Ink)
@@ -244,7 +245,7 @@ private fun TimeColumn(label: String, minute: Int, onChange: (Int) -> Unit, modi
                     items = MINUTES,
                     selectedIndex = minuteIndex,
                     onSelected = { onChange(hour * 60 + it * WHEEL_MINUTE_STEP) },
-                    description = "$label 분",
+                    description = "$label minutes",
                     modifier = Modifier.width(52.dp)
                 )
             }

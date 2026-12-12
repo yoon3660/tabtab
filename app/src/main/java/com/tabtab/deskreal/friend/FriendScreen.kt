@@ -39,12 +39,12 @@ fun FriendScreen(viewModel: FriendViewModel, onBack: () -> Unit, modifier: Modif
     Column(modifier.fillMaxSize().background(ForestPalette.Background).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "뒤로 가기" }) { ForestIcon("back") }
-            Text("친구 관리", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = viewModel::load, enabled = enabled) { Text("새로고침", fontSize = 12.sp) }
+            IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { ForestIcon("back") }
+            Text("Manage friends", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = viewModel::load, enabled = enabled) { Text("Refresh", fontSize = 12.sp) }
         }
         Row(Modifier.fillMaxWidth().background(ForestPalette.Panel, RoundedCornerShape(14.dp)).padding(4.dp)) {
-            listOf("내 친구", "친구 찾기", "받은 요청").forEachIndexed { index, title ->
+            listOf("My friends", "Find friends", "Received").forEachIndexed { index, title ->
                 Row(Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(11.dp))
                     .background(if (tab == index) ForestPalette.Soft else ForestPalette.Panel)
                     .clickable { tab = index }, horizontalArrangement = Arrangement.Center,
@@ -68,15 +68,15 @@ fun FriendScreen(viewModel: FriendViewModel, onBack: () -> Unit, modifier: Modif
                 contentPadding = PaddingValues(bottom = 24.dp)) {
                 when (tab) {
                     0 -> {
-                        item { Text("친구 ${state.friends.size}", style = MaterialTheme.typography.titleMedium) }
+                        item { Text("Friends ${state.friends.size}", style = MaterialTheme.typography.titleMedium) }
                         if (state.friends.isEmpty()) item {
-                            FriendEmpty("아직 친구가 없어요.")
-                            Button(onClick = { tab = 1 }, modifier = Modifier.fillMaxWidth()) { Text("친구 찾기") }
+                            FriendEmpty("No friends yet.")
+                            Button(onClick = { tab = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Find friends") }
                         }
                         items(state.friends, key = { it.friendUid }) { friend ->
                             FriendPerson(friend.nickname) {
                                 TextButton(onClick = { friendToRemove = friend }, enabled = enabled) {
-                                    Text("삭제", color = ForestPalette.Muted, fontSize = 12.sp)
+                                    Text("Delete", color = ForestPalette.Muted, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -84,39 +84,39 @@ fun FriendScreen(viewModel: FriendViewModel, onBack: () -> Unit, modifier: Modif
                     1 -> {
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(keyword, { keyword = it }, label = { Text("닉네임 검색") }, singleLine = true,
+                                OutlinedTextField(keyword, { keyword = it }, label = { Text("Search nickname") }, singleLine = true,
                                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), enabled = enabled,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(onSearch = { if (enabled) viewModel.search(keyword) }))
-                                Button(onClick = { viewModel.search(keyword) }, enabled = enabled) { Text("검색") }
+                                Button(onClick = { viewModel.search(keyword) }, enabled = enabled) { Text("Search") }
                             }
                         }
-                        if (state.hasSearched && state.searchResults.isEmpty()) item { FriendEmpty("검색 결과가 없어요.") }
-                        if (!state.hasSearched) item { FriendEmpty("친구의 닉네임을 검색해 보세요.") }
+                        if (state.hasSearched && state.searchResults.isEmpty()) item { FriendEmpty("No results.") }
+                        if (!state.hasSearched) item { FriendEmpty("Search for a friend's nickname.") }
                         items(state.searchResults, key = { it.user.uid }) { result ->
                             FriendPerson(result.user.nickname) {
                                 when (result.relation) {
-                                    Relation.FRIEND -> FriendStatus("친구")
-                                    Relation.SENT -> FriendStatus("요청 보냄")
-                                    Relation.RECEIVED -> TextButton(onClick = { tab = 2 }) { Text("요청 보기", fontSize = 12.sp) }
+                                    Relation.FRIEND -> FriendStatus("Friend")
+                                    Relation.SENT -> FriendStatus("Request sent")
+                                    Relation.RECEIVED -> TextButton(onClick = { tab = 2 }) { Text("View request", fontSize = 12.sp) }
                                     Relation.NONE -> OutlinedButton(onClick = { viewModel.sendRequest(result.user) }, enabled = enabled,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("친구 요청", fontSize = 12.sp) }
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Add friend", fontSize = 12.sp) }
                                 }
                             }
                         }
                         if (state.sentRequests.isNotEmpty()) item {
-                            Text("보낸 요청 ${state.sentRequests.size}개", color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("Sent requests: ${state.sentRequests.size}", color = ForestPalette.Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     2 -> {
-                        item { Text("받은 요청 ${state.receivedRequests.size}", style = MaterialTheme.typography.titleMedium) }
-                        if (state.receivedRequests.isEmpty()) item { FriendEmpty("아직 받은 요청이 없어요.") }
+                        item { Text("Received ${state.receivedRequests.size}", style = MaterialTheme.typography.titleMedium) }
+                        if (state.receivedRequests.isEmpty()) item { FriendEmpty("No requests yet.") }
                         items(state.receivedRequests, key = { it.fromUid }) { request ->
                             FriendPerson(request.fromNickname) {
                                 TextButton(onClick = { viewModel.reject(request) }, enabled = enabled,
-                                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("거절", fontSize = 12.sp) }
+                                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Decline", fontSize = 12.sp) }
                                 Button(onClick = { viewModel.accept(request) }, enabled = enabled,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("수락", fontSize = 12.sp) }
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Accept", fontSize = 12.sp) }
                             }
                         }
                     }
@@ -125,10 +125,10 @@ fun FriendScreen(viewModel: FriendViewModel, onBack: () -> Unit, modifier: Modif
         }
     }
     friendToRemove?.let { friend ->
-        AlertDialog(onDismissRequest = { friendToRemove = null }, title = { Text("친구 삭제") },
-            text = { Text("${friend.nickname}님을 친구에서 삭제할까요?") },
-            confirmButton = { TextButton(onClick = { viewModel.removeFriend(friend); friendToRemove = null }) { Text("삭제") } },
-            dismissButton = { TextButton(onClick = { friendToRemove = null }) { Text("취소") } })
+        AlertDialog(onDismissRequest = { friendToRemove = null }, title = { Text("Remove friend") },
+            text = { Text("Remove ${friend.nickname} from your friends?") },
+            confirmButton = { TextButton(onClick = { viewModel.removeFriend(friend); friendToRemove = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { friendToRemove = null }) { Text("Cancel") } })
     }
 }
 

@@ -13,7 +13,7 @@ class DeskVisibilityScoreCalculator : ScoreCalculator {
 
     /** 기준 사진에서 책상을 못 찾으면 예외 (CertificationScoreService는 이 경우 점수 없음으로 처리) */
     override suspend fun calculate(reference: Bitmap, mission: Bitmap): Int =
-        measure(reference, mission)?.score ?: throw IllegalStateException("기준 사진에서 책상을 찾지 못했습니다")
+        measure(reference, mission)?.score ?: throw IllegalStateException("Couldn't find the desk in the reference photo")
 
     /** 점수와 근거. 기준 사진에서 책상을 못 찾으면 null */
     suspend fun measure(reference: Bitmap, mission: Bitmap): DeskVisibilityMeter.Result? =

@@ -35,15 +35,15 @@ data class MissionAlarmSettings(
 
     /** "매일", "평일", "주말", "월·수·금" 같은 요일 표시 */
     fun daysLabel(): String = when {
-        days.size == 7 -> "매일"
-        days == WEEKDAYS -> "평일"
-        days == WEEKEND -> "주말"
-        days.isEmpty() -> "요일 없음"
-        else -> DayOfWeek.values().filter { it in days }.joinToString("·") { it.koreanShort() }
+        days.size == 7 -> "Every day"
+        days == WEEKDAYS -> "Weekdays"
+        days == WEEKEND -> "Weekends"
+        days.isEmpty() -> "No days"
+        else -> DayOfWeek.values().filter { it in days }.joinToString(", ") { it.koreanShort() }
     }
 
     /** "매일 09:00~21:00" */
-    fun summary(): String = "${daysLabel()} ${formatMinute(startMinute)}~${formatMinute(endMinute)}"
+    fun summary(): String = "${daysLabel()} ${formatMinute(startMinute)}–${formatMinute(endMinute)}"
 
     /**
      * 다음 알림 시각(epoch millis)을 무작위로 고른다.
@@ -101,13 +101,13 @@ data class MissionAlarmSettings(
 }
 
 fun DayOfWeek.koreanShort(): String = when (this) {
-    DayOfWeek.MONDAY -> "월"
-    DayOfWeek.TUESDAY -> "화"
-    DayOfWeek.WEDNESDAY -> "수"
-    DayOfWeek.THURSDAY -> "목"
-    DayOfWeek.FRIDAY -> "금"
-    DayOfWeek.SATURDAY -> "토"
-    DayOfWeek.SUNDAY -> "일"
+    DayOfWeek.MONDAY -> "Mon"
+    DayOfWeek.TUESDAY -> "Tue"
+    DayOfWeek.WEDNESDAY -> "Wed"
+    DayOfWeek.THURSDAY -> "Thu"
+    DayOfWeek.FRIDAY -> "Fri"
+    DayOfWeek.SATURDAY -> "Sat"
+    DayOfWeek.SUNDAY -> "Sun"
 }
 
 /** 0~1440분을 "09:00"처럼. 1440은 "24:00" */

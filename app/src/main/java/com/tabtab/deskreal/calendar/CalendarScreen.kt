@@ -50,10 +50,10 @@ fun CalendarScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            Text("나의 기록", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+            Text("My history", fontSize = 28.sp, fontWeight = FontWeight.Bold,
                 color = ForestPalette.Ink, letterSpacing = (-1).sp)
             if (!state.isLoading && state.errorMessage == null) {
-                Text("${state.month.monthValue}월 · ${state.records.size}일 기록",
+                Text("${state.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} · ${state.records.size} days logged",
                     style = MaterialTheme.typography.bodySmall, color = ForestPalette.Muted)
             }
         }
@@ -70,7 +70,7 @@ fun CalendarScreen(
             state.errorMessage != null -> Column(Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(state.errorMessage.orEmpty(), color = ForestPalette.Muted, textAlign = TextAlign.Center)
-                TextButton(onClick = viewModel::refresh) { Text("다시 시도") }
+                TextButton(onClick = viewModel::refresh) { Text("Try again") }
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DayDetail(state.selectedDate, state.selectedRecord, state.selectedLikeCount,
@@ -83,7 +83,7 @@ fun CalendarScreen(
         }
         if (!embedded) {
             TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("돌아가기")
+                Text("Back")
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -97,14 +97,14 @@ fun CalendarScreen(
     visibilityChoice?.let { record ->
         AlertDialog(onDismissRequest = { visibilityChoice = null },
             containerColor = ForestPalette.Background,
-            title = { Text(if (record.isPublic) "나만 볼까요?" else "친구에게 공개할까요?") },
-            text = { Text(if (record.isPublic) "친구 피드에서 이 기록이 숨겨져요."
-            else "친구가 사진과 캡션을 볼 수 있어요.") },
+            title = { Text(if (record.isPublic) "Make it private?" else "Share with friends?") },
+            text = { Text(if (record.isPublic) "This record will be hidden from the friends feed."
+            else "Friends will be able to see the photo and caption.") },
             confirmButton = { TextButton(onClick = {
                 if (state.selectedRecord?.id == record.id) viewModel.updateVisibility(!record.isPublic)
                 visibilityChoice = null
-            }) { Text(if (record.isPublic) "나만 보기" else "친구 공개") } },
-            dismissButton = { TextButton(onClick = { visibilityChoice = null }) { Text("취소") } })
+            }) { Text(if (record.isPublic) "Only me" else "Friends") } },
+            dismissButton = { TextButton(onClick = { visibilityChoice = null }) { Text("Cancel") } })
     }
 }
 
@@ -112,14 +112,14 @@ fun CalendarScreen(
 private fun MonthHeader(month: YearMonth, canGoNext: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
-        Text("${month.year}년 ${month.monthValue}월", style = MaterialTheme.typography.titleMedium,
+        Text("${month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} ${month.year}", style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold, color = ForestPalette.Ink)
         Row {
-            IconButton(onClick = onPrevious, modifier = Modifier.semantics { contentDescription = "이전 달" }) {
+            IconButton(onClick = onPrevious, modifier = Modifier.semantics { contentDescription = "Previous month" }) {
                 ForestIcon("back", Modifier.size(20.dp))
             }
             IconButton(onClick = onNext, enabled = canGoNext,
-                modifier = Modifier.semantics { contentDescription = "다음 달" }) {
+                modifier = Modifier.semantics { contentDescription = "Next month" }) {
                 ForestIcon("arrow", Modifier.size(20.dp),
                     tint = if (canGoNext) ForestPalette.Ink else ForestPalette.Line)
             }
@@ -130,7 +130,7 @@ private fun MonthHeader(month: YearMonth, canGoNext: Boolean, onPrevious: () -> 
 @Composable
 private fun WeekdayRow() {
     Row(Modifier.fillMaxWidth()) {
-        listOf("월", "화", "수", "목", "금", "토", "일").forEach {
+        listOf("M", "T", "W", "T", "F", "S", "S").forEach {
             Text(it, Modifier.weight(1f), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelMedium, color = ForestPalette.Muted)
         }
@@ -171,8 +171,8 @@ private fun DayCell(date: LocalDate, hasRecord: Boolean, isSelected: Boolean, is
         .then(if (isToday && !isSelected) Modifier.border(1.dp, ForestPalette.Line, CircleShape) else Modifier)
         .clickable(enabled = !isFuture, onClick = onClick)
         .semantics {
-            contentDescription = "${date.monthValue}월 ${date.dayOfMonth}일" +
-                    if (hasRecord) ", 인증 기록 있음" else ", 인증 기록 없음"
+            contentDescription = "${date.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} ${date.dayOfMonth}" +
+                    if (hasRecord) ", certification recorded" else ", no certification"
             selected = isSelected
         }, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -191,7 +191,7 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                       isSavingVisibility: Boolean, onOpenLikers: () -> Unit, onVisibility: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .border(1.dp, ForestPalette.Line, RoundedCornerShape(20.dp))) {
-        Text(date?.format(dayFormatter) ?: "날짜를 선택해 주세요",
+        Text(date?.format(dayFormatter) ?: "Select a date",
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             color = ForestPalette.Ink)
@@ -200,18 +200,18 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                 ForestIcon("camera", Modifier.size(28.dp), ForestPalette.Muted)
-                Text(if (date == null) "점이 있는 날짜에 기록이 있어요." else "이 날짜에는 사진 기록이 없어요.",
+                Text(if (date == null) "Dates with a dot have a record." else "No photo record on this date.",
                     style = MaterialTheme.typography.bodyMedium, color = ForestPalette.Muted)
             }
         } else {
             SubcomposeAsyncImage(model = record.photoUrl,
-                contentDescription = "${date?.format(dayFormatter)} 책상 사진", contentScale = ContentScale.Fit,
+                contentDescription = "Desk photo for ${date?.format(dayFormatter)}", contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(ForestPalette.Panel),
                 loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = ForestPalette.Green, strokeWidth = 2.dp)
                 } },
                 error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (record.photoUrl.isNullOrBlank()) "저장된 사진이 없어요" else "사진을 불러오지 못했어요",
+                    Text(if (record.photoUrl.isNullOrBlank()) "No saved photo" else "Couldn't load the photo",
                         style = MaterialTheme.typography.bodySmall, color = ForestPalette.Muted)
                 } })
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -221,11 +221,11 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(record.time.format(timeFormatter), color = ForestPalette.Muted,
                             style = MaterialTheme.typography.bodySmall)
-                        if (record.isLate) Text("늦게 인증", Modifier.clip(RoundedCornerShape(6.dp))
+                        if (record.isLate) Text("Late", Modifier.clip(RoundedCornerShape(6.dp))
                             .background(ForestPalette.Soft).padding(horizontal = 7.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall, color = ForestPalette.Muted)
                     }
-                    record.score?.let { Text("${it}점", color = ForestPalette.Green,
+                    record.score?.let { Text("${it} pts", color = ForestPalette.Green,
                         fontWeight = FontWeight.Bold, fontSize = 20.sp) }
                 }
                 record.caption?.takeIf { it.isNotBlank() }?.let {
@@ -240,7 +240,7 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                             enabled = !isSavingVisibility,
                             contentPadding = PaddingValues(horizontal = 4.dp),
                             modifier = Modifier.semantics {
-                                contentDescription = "하트 누른 친구 보기"
+                                contentDescription = "View who sent hearts"
                             }
                         ) {
                             ForestIcon(
@@ -257,13 +257,13 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ForestIcon("lock", Modifier.size(16.dp), ForestPalette.Muted)
-                            Text("나만 보기", style = MaterialTheme.typography.labelSmall,
+                            Text("Only me", style = MaterialTheme.typography.labelSmall,
                                 color = ForestPalette.Muted)
                         }
                     }
                     TextButton(onClick = onVisibility, enabled = !isSavingVisibility,
                         contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Text(if (isSavingVisibility) "변경 중…" else "공개 설정",
+                        Text(if (isSavingVisibility) "Updating…" else "Visibility",
                             style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.width(4.dp))
                         ForestIcon("edit", Modifier.size(14.dp), ForestPalette.Green)
@@ -274,5 +274,5 @@ private fun DayDetail(date: LocalDate?, record: CertificationRecord?, likeCount:
     }
 }
 
-private val dayFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
-private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREAN)
+private val dayFormatter = DateTimeFormatter.ofPattern("MMM d (E)", Locale.ENGLISH)
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)

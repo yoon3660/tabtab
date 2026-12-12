@@ -114,11 +114,11 @@ class FirestoreFriendRepository(
 
     override suspend fun sendRequest(myUid: String, myNickname: String, targetUid: String) {
         if (friendsOf(myUid).document(targetUid).get().await().exists()) {
-            throw FriendException("이미 친구입니다.")
+            throw FriendException("You're already friends.")
         }
         val reverse = requestDoc(targetUid, myUid).get().await()
         if (reverse.exists() && reverse.getString("status") == RequestStatus.PENDING) {
-            throw FriendException("상대가 이미 요청을 보냈어요. 받은 요청에서 수락해 주세요.")
+            throw FriendException("They already sent you a request. Accept it under Received.")
         }
         // 거절됐거나 친구 삭제 후 다시 보내는 경우도 같은 문서를 덮어쓴다
         requestDoc(myUid, targetUid).set(

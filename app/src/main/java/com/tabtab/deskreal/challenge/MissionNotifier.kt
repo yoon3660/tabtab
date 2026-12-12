@@ -43,18 +43,18 @@ object MissionNotifier {
 
         val missionChannel = NotificationChannel(
             CHANNEL_ID,
-            "책상 인증",
+            "Desk certification",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "무작위 시간에 도착하는 책상 사진 인증 알림"
+            description = "Desk photo alerts that arrive at random times"
         }
 
         val quietChannel = NotificationChannel(
             QUIET_CHANNEL_ID,
-            "앱 사용 중 책상 인증",
+            "Desk certification while using the app",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "앱을 사용 중일 때 알림창에 조용히 남기는 책상 인증 알림"
+            description = "Desk certification alerts left quietly in the shade while you use the app"
         }
 
         manager.createNotificationChannels(listOf(missionChannel, quietChannel))
@@ -104,8 +104,8 @@ object MissionNotifier {
         val channelId = if (isAppInForeground) QUIET_CHANNEL_ID else CHANNEL_ID
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("지금, DeskReal!")
-            .setContentText("지금의 책상을 5분 안에 담아주세요.")
+            .setContentTitle("Now, DeskReal!")
+            .setContentText("Capture your desk within 5 minutes.")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             // 알림에 남은 시간을 카운트다운으로 표시

@@ -56,7 +56,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             _uiState.value = try {
                 val profile = repository.getProfile(uid)
                 if (profile == null) {
-                    ProfileUiState(errorMessage = "프로필 정보가 없습니다.")
+                    ProfileUiState(errorMessage = "No profile information found.")
                 } else {
                     ProfileUiState(profile = profile)
                 }
@@ -64,7 +64,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "프로필 불러오기 실패", e)
-                ProfileUiState(errorMessage = "프로필을 불러오지 못했습니다.")
+                ProfileUiState(errorMessage = "Couldn't load your profile.")
             }
         }
     }
@@ -85,7 +85,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
         val nickname = input.trim()
         if (nickname.isEmpty()) {
-            _uiState.update { it.copy(nicknameError = "닉네임을 입력해 주세요.") }
+            _uiState.update { it.copy(nicknameError = "Please enter a nickname.") }
             return
         }
         if (!NicknameRule.isValid(nickname)) {
@@ -102,7 +102,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             try {
                 if (!repository.updateNickname(uid, current.nicknameLower, nickname)) {
                     _uiState.update {
-                        it.copy(isSaving = false, nicknameError = "이미 사용 중인 닉네임입니다.")
+                        it.copy(isSaving = false, nicknameError = "This nickname is already taken.")
                     }
                     return@launch
                 }
@@ -121,7 +121,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: Exception) {
                 Log.w(TAG, "닉네임 변경 실패", e)
                 _uiState.update {
-                    it.copy(isSaving = false, nicknameError = "닉네임을 바꾸지 못했습니다.")
+                    it.copy(isSaving = false, nicknameError = "Couldn't change your nickname.")
                 }
             }
         }
@@ -155,7 +155,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: Exception) {
                 Log.w(TAG, "기준 사진 업로드 실패", e)
                 _uiState.update {
-                    it.copy(isUploadingPhoto = false, photoError = "기준 사진을 올리지 못했습니다.")
+                    it.copy(isUploadingPhoto = false, photoError = "Couldn't upload the reference photo.")
                 }
             }
         }

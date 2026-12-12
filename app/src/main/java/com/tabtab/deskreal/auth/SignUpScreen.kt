@@ -20,23 +20,23 @@ fun SignUpScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
     var password by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = !state.isLoading, onBack = viewModel::showLogin)
-    AuthLayout(modifier, subtitle = "책상의 순간을 함께 남겨요.") {
+    AuthLayout(modifier, subtitle = "Share your desk moments together.") {
         EmailField(email, { email = it }, !state.isLoading)
         Spacer(Modifier.height(14.dp))
-        PasswordField(password, { password = it }, !state.isLoading, ImeAction.Next, "비밀번호 (6자 이상)")
+        PasswordField(password, { password = it }, !state.isLoading, ImeAction.Next, "Password (6+ characters)")
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(value = nickname, onValueChange = { nickname = it }, label = { Text("닉네임") },
-            placeholder = { Text("친구에게 보여질 이름") }, supportingText = { Text("2~12자 · 한글, 영문, 숫자, _") },
+        OutlinedTextField(value = nickname, onValueChange = { nickname = it }, label = { Text("Nickname") },
+            placeholder = { Text("Name your friends will see") }, supportingText = { Text("2-12 chars · letters, numbers, _") },
             singleLine = true, enabled = !state.isLoading, shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
         ErrorText(state.errorMessage)
         Spacer(Modifier.height(20.dp))
-        SubmitButton("회원가입", state.isLoading) { viewModel.signUp(email, password, nickname) }
+        SubmitButton("Sign up", state.isLoading) { viewModel.signUp(email, password, nickname) }
         Spacer(Modifier.height(12.dp))
         TextButton(onClick = viewModel::showLogin, enabled = !state.isLoading, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("이미 계정이 있어요 · 로그인", color = ForestPalette.Muted)
+            Text("Already have an account? · Log in", color = ForestPalette.Muted)
         }
         Spacer(Modifier.height(12.dp))
-        Text("가입 후 기준 사진을 등록하면 미션 알림이 시작돼요.", style = MaterialTheme.typography.bodySmall, color = ForestPalette.Muted)
+        Text("After signing up, add a reference photo to start mission alerts.", style = MaterialTheme.typography.bodySmall, color = ForestPalette.Muted)
     }
 }
